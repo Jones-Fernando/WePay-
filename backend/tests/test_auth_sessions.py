@@ -324,7 +324,7 @@ def test_policy_de_senha_e_aplicada_na_alteracao_e_recuperacao(client):
 
     alterar = client.put(
         "/api/auth/alterar-senha",
-        json={"senha_atual": "SenhaSegura123!", "nova_senha": "Ab1!cd"},
+        json={"senha_atual": "SenhaSegura123!", "nova_senha": "NovaSenha456!"},
         headers=headers,
     )
     assert alterar.status_code == 200
@@ -334,11 +334,11 @@ def test_policy_de_senha_e_aplicada_na_alteracao_e_recuperacao(client):
     ).get_json()["data"]["token_teste"]
     redefinir = client.post(
         "/api/auth/redefinir-senha",
-        json={"token": token, "nova_senha": "Xy2@ab"},
+        json={"token": token, "nova_senha": "OutraSenha789!"},
     )
     assert redefinir.status_code == 200
     assert client.post(
-        "/api/auth/login", json={"email": email, "senha": "Xy2@ab"}
+        "/api/auth/login", json={"email": email, "senha": "OutraSenha789!"}
     ).status_code == 200
 
 

@@ -14,6 +14,10 @@ from database.legacy_finance_migrations import apply_legacy_finance_migrations
 from database.legacy_invite_migrations import apply_legacy_invitation_migration
 from database.legacy_recovery_migrations import apply_legacy_recovery_migration
 from database.sql_identifiers import quote_mysql_identifier
+from database.test_safety import (
+    validate_test_database_configuration,
+    validate_test_database_connection,
+)
 
 mysql_connector: Any = None
 try:
@@ -54,6 +58,13 @@ def _connect_mysql(database: str | None = None) -> Any:
         raise RuntimeError(
             "mysql-connector-python não está instalado. Execute: pip install -r requirements.txt"
         )
+    if Config.ENVIRONMENT == "testing":
+        validate_test_database_configuration()
+        if database != Config.DB_NAME:
+            raise RuntimeError(
+                "Conexões de teste exigem o banco explicitamente selecionado "
+                "wepay_test."
+            )
 
     params: dict[str, Any] = {
         "host": Config.DB_HOST,
@@ -77,11 +88,23 @@ def _connect_mysql(database: str | None = None) -> Any:
                     pool_reset_session=True,
                     **params,
                 )
-        return _connection_pool.get_connection()
+        connection = _connection_pool.get_connection()
+        if Config.ENVIRONMENT == "testing":
+            try:
+                validate_test_database_connection(connection)
+            except Exception:
+                connection.close()
+                raise
+        return connection
     return mysql_connector.connect(**params)
 
 
 def _ensure_mysql_database() -> None:
+    if Config.ENVIRONMENT == "testing":
+        connection = _connect_mysql(Config.DB_NAME)
+        connection.close()
+        return
+
     db_name = quote_mysql_identifier(Config.DB_NAME)
     connection = _connect_mysql()
     try:

@@ -2,12 +2,23 @@ import base64
 import hashlib
 import hmac
 import os
+import re
+from collections.abc import MutableMapping
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from dotenv import dotenv_values
 
 BASE_DIR = Path(__file__).resolve().parent
+TEST_DATABASE_NAME = "wepay_test"
+TEST_REQUIRED_ENVIRONMENT = (
+    "DB_HOST",
+    "DB_PORT",
+    "DB_USER",
+    "DB_PASSWORD",
+    "DB_NAME",
+    "SECRET_KEY",
+)
 
 # A variável do processo sempre tem precedência. Sem ela, o ambiente é lido
 # do arquivo apropriado antes que as demais configurações sejam carregadas.
@@ -23,15 +34,43 @@ if APP_ENV not in {"development", "testing", "production", "migration"}:
         "APP_ENV deve ser development, testing, production ou migration."
     )
 
-ENV_FILE = BASE_DIR / {
-    "testing": ".env.test",
-    "migration": ".env.migrate",
-}.get(APP_ENV, ".env")
-if not ENV_FILE.exists() and APP_ENV == "testing":
-    ENV_FILE = BASE_DIR / ".env"
-for _key, _value in dotenv_values(ENV_FILE).items():
-    if _value is not None:
-        os.environ.setdefault(_key, _value)
+
+def _environment_file_for(environment: str, base_dir: Path) -> Path:
+    filename = {
+        "testing": ".env.test",
+        "migration": ".env.migrate",
+    }.get(environment, ".env")
+    return base_dir / filename
+
+
+def _load_environment_values(
+    environment: str,
+    base_dir: Path,
+    process_environment: MutableMapping[str, str],
+) -> Path:
+    env_file = _environment_file_for(environment, base_dir)
+    values = dotenv_values(env_file) if env_file.is_file() else {}
+    for key, value in values.items():
+        if value is not None:
+            process_environment.setdefault(key, value)
+
+    if environment == "testing":
+        missing = [
+            key
+            for key in TEST_REQUIRED_ENVIRONMENT
+            if not process_environment.get(key, "").strip()
+        ]
+        if missing:
+            missing_variables = ", ".join(sorted(missing))
+            raise RuntimeError(
+                "Configuração de testes incompleta; defina as variáveis "
+                f"obrigatórias no .env.test ou no ambiente do processo: "
+                f"{missing_variables}."
+            )
+    return env_file
+
+
+ENV_FILE = _load_environment_values(APP_ENV, BASE_DIR, os.environ)
 
 
 def _validate_production_database_credentials(user: str, password: str) -> None:
@@ -61,12 +100,93 @@ def _validate_database_name_for_environment(
     environment: str,
     database_name: str,
 ) -> None:
-    if (
-        environment != "testing"
-        and database_name.strip().lower() == "wepay_test"
-    ):
+    if environment == "testing" and database_name != TEST_DATABASE_NAME:
+        raise RuntimeError(
+            f"APP_ENV=testing exige DB_NAME={TEST_DATABASE_NAME}."
+        )
+    if environment != "testing" and database_name.strip().lower() == TEST_DATABASE_NAME:
         raise RuntimeError(
             "DB_NAME=wepay_test é reservado aos testes do backend."
+        )
+    if environment == "testing" and database_name != database_name.strip():
+        raise RuntimeError("DB_NAME inválido para o ambiente de testes.")
+
+
+def _validate_testing_database_settings(
+    *,
+    environment: str,
+    host: str,
+    port: int,
+    user: str,
+    password: str,
+    database_name: str,
+    secret_key: str,
+    development_values: dict[str, str | None] | None = None,
+    migration_values: dict[str, str | None] | None = None,
+) -> None:
+    if environment != "testing":
+        raise RuntimeError("A configuração de banco de testes exige APP_ENV=testing.")
+
+    _validate_database_name_for_environment(environment, database_name)
+
+    normalized_host = host.strip().lower().strip("[]")
+    if normalized_host not in {"127.0.0.1", "localhost", "::1"}:
+        raise RuntimeError(
+            "DB_HOST de testes deve apontar para uma instância local autorizada."
+        )
+    if not isinstance(port, int) or not 1 <= port <= 65535:
+        raise RuntimeError("DB_PORT de testes deve estar entre 1 e 65535.")
+
+    normalized_user = user.strip().lower()
+    if not re.fullmatch(r"[a-z0-9_]+", normalized_user):
+        raise RuntimeError(
+            "DB_USER de testes deve conter somente letras, números e underscore."
+        )
+    if not password.strip():
+        raise RuntimeError("DB_PASSWORD de testes é obrigatória.")
+    if not secret_key.strip():
+        raise RuntimeError("SECRET_KEY de testes é obrigatória.")
+    if secret_key.strip() in {
+        "development-only-change-this-secret",
+        "troque-por-uma-chave-segura-e-unica",
+    }:
+        raise RuntimeError("SECRET_KEY de testes não pode usar uma chave padrão.")
+
+    reserved_users = {
+        "root",
+        "admin",
+        "administrator",
+        "wepay_runtime",
+        "wepay_migrator",
+        "wepay_migrator_local",
+    }
+    for values in (development_values or {}, migration_values or {}):
+        configured_user = (values.get("DB_USER") or "").strip().lower()
+        if configured_user:
+            reserved_users.add(configured_user)
+        configured_password = values.get("DB_PASSWORD")
+        if configured_password and password == configured_password:
+            raise RuntimeError(
+                "DB_PASSWORD de testes não pode reutilizar credenciais "
+                "de desenvolvimento ou migração."
+            )
+        configured_secret = values.get("SECRET_KEY")
+        if configured_secret and secret_key == configured_secret:
+            raise RuntimeError(
+                "SECRET_KEY de testes não pode reutilizar a chave de "
+                "desenvolvimento ou migração."
+            )
+
+    user_parts = set(re.split(r"[^a-z0-9]+", normalized_user))
+    if (
+        normalized_user in reserved_users
+        or user_parts.intersection(
+            {"root", "admin", "administrator", "runtime", "migrator", "migration"}
+        )
+    ):
+        raise RuntimeError(
+            "DB_USER de testes deve ser uma conta dedicada, não administrativa "
+            "nem destinada ao runtime ou às migrações."
         )
 
 
@@ -122,13 +242,28 @@ def _parse_cors_origins(value: str | None, environment: str) -> list[str]:
     return list(dict.fromkeys(configured_origins))
 
 
+def _validate_test_rate_limit_storage(
+    environment: str,
+    storage_uri: str,
+) -> None:
+    if environment == "testing" and storage_uri != "memory://":
+        raise RuntimeError(
+            "RATE_LIMIT_STORAGE_URI em testes deve usar memory:// para "
+            "não compartilhar storage externo."
+        )
+
+
 class Config:
     """Configuração única do backend WEPAY."""
 
     ENVIRONMENT = APP_ENV
+    ENV_FILE = ENV_FILE
 
     DB_HOST = os.getenv("DB_HOST", "localhost")
-    DB_PORT = int(os.getenv("DB_PORT", "3306"))
+    try:
+        DB_PORT = int(os.getenv("DB_PORT", "3306"))
+    except ValueError as exc:
+        raise RuntimeError("DB_PORT deve ser um inteiro.") from exc
     DB_USER = os.getenv("DB_USER", "root")
     DB_PASSWORD = os.getenv("DB_PASSWORD", "")
     DB_NAME = os.getenv("DB_NAME", "wepay_db")
@@ -151,6 +286,24 @@ class Config:
         )
     if not SECRET_KEY:
         SECRET_KEY = "development-only-change-this-secret"
+    if ENVIRONMENT == "testing":
+        _migration_env_file = BASE_DIR / ".env.migrate"
+        _migration_values = dotenv_values(
+            _migration_env_file
+            if _migration_env_file.is_file()
+            else BASE_DIR / ".env.migrate.example"
+        )
+        _validate_testing_database_settings(
+            environment=ENVIRONMENT,
+            host=DB_HOST,
+            port=DB_PORT,
+            user=DB_USER,
+            password=DB_PASSWORD,
+            database_name=DB_NAME,
+            secret_key=SECRET_KEY,
+            development_values=_default_values,
+            migration_values=_migration_values,
+        )
     if ENVIRONMENT in {"production", "migration"}:
         _validate_production_database_credentials(DB_USER, DB_PASSWORD)
         DB_SSL_CA = _validate_production_database_tls(DB_SSL_CA)
@@ -185,6 +338,7 @@ class Config:
             "RATE_LIMIT_STORAGE_URI deve ser configurado com storage compartilhado em produção."
         )
     RATE_LIMIT_STORAGE_URI = _rate_limit_storage_uri or "memory://"
+    _validate_test_rate_limit_storage(ENVIRONMENT, RATE_LIMIT_STORAGE_URI)
     RATE_LIMIT_LOGIN = os.getenv("RATE_LIMIT_LOGIN", "5 per minute")
     RATE_LIMIT_REGISTER = os.getenv("RATE_LIMIT_REGISTER", "10 per hour")
     RATE_LIMIT_PASSWORD_RESET_REQUEST = os.getenv(

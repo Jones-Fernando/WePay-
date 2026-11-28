@@ -2,6 +2,7 @@ import {
   DEFAULT_API_BASE_URL,
   normalizeApiBaseUrl,
   resolveApiBaseUrl,
+  resolveWebApiBaseUrl,
 } from "@/services/apiConfig";
 
 describe("apiConfig", () => {
@@ -51,6 +52,42 @@ describe("apiConfig", () => {
     "https://api.example.com/api",
   ])("accepts public production API URL %s", (url) => {
     expect(resolveApiBaseUrl(url, true)).toBe(url);
+  });
+
+  it.each([
+    ["localhost", "http://localhost:5000/api"],
+    ["192.168.0.101", "http://192.168.0.101:5000/api"],
+  ])(
+    "uses the web page's local host %s for a local development API",
+    (hostname, expectedUrl) => {
+      expect(
+        resolveWebApiBaseUrl(
+          "http://192.168.0.101:5000/api",
+          hostname,
+          false,
+        ),
+      ).toBe(expectedUrl);
+    },
+  );
+
+  it("does not rewrite a public API host for local web development", () => {
+    expect(
+      resolveWebApiBaseUrl(
+        "https://api.example.com/api",
+        "localhost",
+        false,
+      ),
+    ).toBe("https://api.example.com/api");
+  });
+
+  it("does not rewrite the API host in production", () => {
+    expect(
+      resolveWebApiBaseUrl(
+        "https://api.example.com/api",
+        "localhost",
+        true,
+      ),
+    ).toBe("https://api.example.com/api");
   });
 
   it("does not configure a backend URL when the API is disabled", () => {

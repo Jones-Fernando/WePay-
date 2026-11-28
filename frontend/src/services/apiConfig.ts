@@ -1,4 +1,5 @@
 import * as ipaddr from "ipaddr.js";
+import { Platform } from "react-native";
 
 const DEVELOPMENT_API_BASE_URL = "http://127.0.0.1:5000/api";
 export const DEFAULT_API_BASE_URL =
@@ -47,6 +48,29 @@ function isPublicHostname(hostname: string): boolean {
   );
 }
 
+function isLocalHostname(hostname: string): boolean {
+  const normalizedHostname =
+    hostname.startsWith("[") && hostname.endsWith("]")
+      ? hostname.slice(1, -1)
+      : hostname;
+
+  if (ipaddr.isValid(normalizedHostname)) {
+    return [
+      "loopback",
+      "private",
+      "linkLocal",
+      "uniqueLocal",
+    ].includes(ipaddr.process(normalizedHostname).range());
+  }
+
+  const domain = normalizedHostname.toLowerCase().replace(/\.$/, "");
+  return (
+    domain === "localhost"
+    || domain.endsWith(".localhost")
+    || domain.endsWith(".local")
+  );
+}
+
 export function resolveApiBaseUrl(
   value?: string,
   production = process.env.NODE_ENV === "production",
@@ -90,7 +114,37 @@ export function resolveApiBaseUrl(
   return normalizeApiBaseUrl(value);
 }
 
+export function resolveWebApiBaseUrl(
+  value: string | undefined,
+  pageHostname: string,
+  production = process.env.NODE_ENV === "production",
+): string {
+  const baseUrl = resolveApiBaseUrl(value, production);
+  if (
+    production
+    || !isLocalHostname(pageHostname)
+  ) {
+    return baseUrl;
+  }
+
+  const apiUrl = new URL(baseUrl);
+  if (!isLocalHostname(apiUrl.hostname)) return baseUrl;
+
+  apiUrl.hostname = pageHostname;
+  return normalizeApiBaseUrl(apiUrl.toString());
+}
+
+function getApiBaseUrl(): string {
+  if (Platform.OS === "web" && typeof window !== "undefined") {
+    return resolveWebApiBaseUrl(
+      process.env.EXPO_PUBLIC_API_URL,
+      window.location.hostname,
+    );
+  }
+  return resolveApiBaseUrl(process.env.EXPO_PUBLIC_API_URL);
+}
+
 // Quando a API estiver desativada, não exigimos URL pública.
 export const API_BASE_URL = API_ENABLED
-  ? resolveApiBaseUrl(process.env.EXPO_PUBLIC_API_URL)
+  ? getApiBaseUrl()
   : "";

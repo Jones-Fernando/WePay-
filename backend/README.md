@@ -480,12 +480,40 @@ como compor uma despesa, percorrem as páginas até o fim.
 
 ## Testes
 
-Os testes usam exclusivamente MySQL em um banco separado (`wepay_test`). A suíte interrompe a inicialização se `APP_ENV` não for `testing` ou se `DB_NAME` apontar para outro banco. Nunca altere essa proteção para executar os testes no banco de desenvolvimento.
+Os testes usam exclusivamente MySQL em um banco separado (`wepay_test`). A
+configuração de `testing` não recorre ao `.env` de desenvolvimento: exige
+`.env.test` ou todas as variáveis de banco e a chave de teste definidas no
+processo. O host precisa ser loopback, o schema precisa ser exatamente
+`wepay_test` e a conta deve ser dedicada, não administrativa, nem compartilhada
+com runtime ou migrações. Antes de inicializar ou limpar dados, a conexão
+confere o schema, o principal autenticado, a porta, as roles e os grants MySQL;
+grants globais ou para outros schemas interrompem a execução. Nunca altere
+essas proteções para executar os testes no banco de desenvolvimento.
 
-1. Copie `.env.test.example` para `.env.test`. Não substitua seu `.env` de desenvolvimento; com `APP_ENV=testing`, o backend carrega `.env.test` quando esse arquivo existir.
-2. Defina uma senha aleatória para a conta em `.env.test`. Para MySQL local, crie o banco isolado com `DB_ADMIN_USER` e `DB_ADMIN_PASSWORD` definidos apenas no terminal durante `python scripts/setup_test_database.py`; o script usa a conta de teste de `.env.test` e concede privilégios somente em `wepay_test`. Alternativamente, ajuste `DB_PORT=3307` em `.env.test` e inicie o MySQL de teste com `docker compose -f docker-compose.test.yml up -d --wait` (o comando aguarda o healthcheck).
-3. Crie e ative o ambiente Python, então instale as dependências de validação: `python -m venv .venv`, `.venv\\Scripts\\activate`, `pip install -r requirements-dev.txt`.
-4. Execute os testes:
+1. Copie `.env.test.example` para `.env.test`; não substitua o `.env` de
+   desenvolvimento. Use uma senha aleatória exclusiva para `DB_PASSWORD` e
+   uma `SECRET_KEY` diferente das chaves dos outros ambientes.
+2. Para preparar um MySQL local, execute o script somente com
+   `APP_ENV=testing`, `TEST_DATABASE_CONFIRMATION=wepay_test`,
+   `DB_ADMIN_HOST`/`DB_ADMIN_PORT` iguais ao host/porta de `.env.test` e
+   `DB_ADMIN_USER`/`DB_ADMIN_PASSWORD` definidos temporariamente no terminal.
+   O host administrativo precisa ser loopback; a conta administrativa deve
+   diferir da conta de teste. O script cria o schema e concede privilégios
+   somente nele, mas não altera a senha de uma conta de teste que já exista.
+   Se essa conta existir com outra senha, corrija a configuração explicitamente
+   em vez de sobrescrevê-la.
+3. Como alternativa, defina `DB_PORT=3307` em `.env.test` e inicie a instância
+   Docker de teste usando as credenciais dedicadas desse arquivo:
+   `docker compose --env-file .env.test -f docker-compose.test.yml up -d --wait`.
+   O comando aguarda o healthcheck; a porta publicada é limitada a localhost.
+4. As fixtures da suíte de integração inicializam/verificam o schema e limpam
+   as tabelas de dados com `DELETE` antes de cada teste. Execute essa suíte
+   somente contra o banco descartável validado `wepay_test`; para testes
+   unitários sem MySQL, use `python -m pytest --confcutdir=tests\\unit tests\\unit`.
+5. Crie e ative o ambiente Python, então instale as dependências de validação:
+   `python -m venv .venv`, `.venv\\Scripts\\activate`,
+   `pip install -r requirements-dev.txt`.
+6. Execute os testes:
 
 ```bash
 ruff check .

@@ -26,6 +26,11 @@ from database.connection import (
     get_connection_context,
     initialize_database,
 )
+from database.test_safety import (
+    TEST_DATA_TABLES,
+    locked_test_database,
+    reset_test_database,
+)
 from services.email_service import EmailService
 from utils.rate_limiter import limiter
 
@@ -35,28 +40,8 @@ flask_app = create_app()
 @pytest.fixture(scope="session", autouse=True)
 def initialize_test_database():
     """Serialize backend test sessions that share the disposable MySQL schema."""
-    lock_name = "wepay:backend-tests:wepay_test"
-    lock_connection = _connect_mysql()
-    lock_cursor = lock_connection.cursor()
-    lock_acquired = False
-    try:
-        lock_cursor.execute("SELECT GET_LOCK(%s, %s)", (lock_name, 600))
-        result = lock_cursor.fetchone()
-        if not result or result[0] != 1:
-            raise RuntimeError(
-                "Could not acquire the backend test database lock."
-            )
-        lock_acquired = True
-        initialize_database()
+    with locked_test_database(_connect_mysql, initialize_database):
         yield
-    finally:
-        try:
-            if lock_acquired:
-                lock_cursor.execute("SELECT RELEASE_LOCK(%s)", (lock_name,))
-                lock_cursor.fetchone()
-        finally:
-            lock_cursor.close()
-            lock_connection.close()
 
 
 @pytest.fixture(autouse=True)
@@ -64,23 +49,35 @@ def database_reset():
     """Remove dados do banco de testes sem apagar seu schema MySQL."""
     flask_app.config.update(TESTING=True)
     limiter.reset()
-    tables = (
-        "gemini_usage_diaria", "push_outbox_destinatarios", "push_outbox", "expo_push_tokens", "notificacoes", "convites_grupo", "password_reset_email_outbox", "recuperacao_tokens", "revoked_tokens",
-        "refresh_tokens", "categorias_icones_usuario", "despesas_pessoais", "despesa_divisoes",
-        "despesas", "categorias", "saldos", "pagamentos", "participantes", "grupos", "usuarios",
+    reset_test_database(
+        get_connection_context,
+        cursor_for,
+        TEST_DATA_TABLES,
     )
-    with get_connection_context() as connection:
-        cursor = cursor_for(connection)
-        try:
-            for table in tables:
-                cursor.execute(f"DELETE FROM {table}")
-            connection.commit()
-        finally:
-            cursor.close()
 
 
 @pytest.fixture(autouse=True)
-def prevent_test_emails(monkeypatch):
+def prevent_external_services(monkeypatch):
+    def reject_external_request(service, args, kwargs):
+        pytest.fail(
+            f"{service} requests must be mocked in tests "
+            f"({len(args)} positional and {len(kwargs)} keyword arguments)."
+        )
+
+    def prevent_email_delivery(*args, **kwargs):
+        del args, kwargs
+        return False
+
     monkeypatch.setattr(
-        EmailService, "_enviar_email", staticmethod(lambda *args, **kwargs: False)
+        EmailService,
+        "_enviar_email",
+        staticmethod(prevent_email_delivery),
+    )
+    monkeypatch.setattr(
+        "services.notificacao_service.HTTPSConnection",
+        lambda *args, **kwargs: reject_external_request("Push", args, kwargs),
+    )
+    monkeypatch.setattr(
+        "services.gemini_service.genai.Client",
+        lambda *args, **kwargs: reject_external_request("Gemini", args, kwargs),
     )
