@@ -197,9 +197,6 @@ export default function Cadastro() {
               </TouchableOpacity>
             </View>
 
-            <Text style={styles.passwordHint}>
-              Use pelo menos 12 caracteres, uma letra maiúscula, um número e um símbolo (por exemplo, !, @ ou #). Espaços não contam como símbolo. Senhas mais longas são mais seguras.
-            </Text>
 
             {/* Confirmar senha */}
             <View
