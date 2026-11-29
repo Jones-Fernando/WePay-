@@ -81,6 +81,20 @@ describe("RedefinirSenha screen", () => {
     expect(fields[1].props.textContentType).toBe("newPassword");
   });
 
+  it("removes the password hint and keeps the minimum-length placeholder", () => {
+    const fields = root.container.queryAll(
+      (instance) => instance.type === "TextInput",
+    );
+    const hint = root.container.queryAll(
+      (instance) =>
+        instance.type === "Text"
+        && textContent(instance).includes("Use pelo menos 12 caracteres"),
+    );
+
+    expect(fields[0].props.placeholder).toBe("Mínimo de 12 caracteres");
+    expect(hint).toHaveLength(0);
+  });
+
   it("moves focus to the confirmation field when next is submitted", () => {
     const fields = root.container.queryAll(
       (instance) => instance.type === "TextInput",

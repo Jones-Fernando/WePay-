@@ -70,9 +70,6 @@ export default function RedefinirSenha() {
               onSubmitEditing={() => confirmacaoRef.current?.focus()}
               {...focusHandlers("senha")}
             />
-            <Text style={styles.passwordHint}>
-              Use pelo menos 12 caracteres, uma letra maiúscula, um número e um símbolo (por exemplo, !, @ ou #). Espaços não contam como símbolo. Senhas mais longas são mais seguras.
-            </Text>
             <Text style={styles.rotulo}>Confirmar nova senha</Text>
             <TextInput
               style={[styles.campo, focusedField === "confirmacao" && styles.campoFocado]}
@@ -119,7 +116,6 @@ const createStyles = (Cores: PaletaSemantica) => StyleSheet.create({
   rotulo: { fontWeight: "700", color: Cores.texto, marginTop: 14, marginBottom: 7 },
   campo: { minHeight: 52, borderRadius: 12, backgroundColor: Cores.cartaoFundo, borderWidth: 1, borderColor: Cores.borda, paddingHorizontal: 14, color: Cores.texto, outlineStyle: "solid", outlineWidth: 0 },
   campoFocado: { borderWidth: 2, borderColor: Cores.textoPositivo },
-  passwordHint: { color: Cores.textoSuave, fontSize: 12, lineHeight: 18, marginTop: 7 },
   botao: { minHeight: 53, borderRadius: 14, backgroundColor: Cores.principalEscuro, alignItems: "center", justifyContent: "center", marginTop: 28 },
   botaoTexto: { color: Cores.textoSobreMarca, fontWeight: "800", fontSize: 15 },
   desabilitado: { opacity: 0.65 },
