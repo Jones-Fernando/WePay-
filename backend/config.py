@@ -253,6 +253,17 @@ def _validate_test_rate_limit_storage(
         )
 
 
+def _validate_email_provider(provider: str, resend_api_key: str) -> str:
+    normalized_provider = provider.strip().lower()
+    if normalized_provider not in {"smtp", "resend"}:
+        raise RuntimeError("EMAIL_PROVIDER deve ser smtp ou resend.")
+    if normalized_provider == "resend" and not resend_api_key.strip():
+        raise RuntimeError(
+            "RESEND_API_KEY deve ser configurada quando EMAIL_PROVIDER=resend."
+        )
+    return normalized_provider
+
+
 class Config:
     """Configuração única do backend WEPAY."""
 
@@ -397,6 +408,14 @@ class Config:
         raise RuntimeError(
             "Cookies SameSite=None exigem AUTH_REFRESH_COOKIE_SECURE=true."
         )
+    RESEND_API_KEY = os.getenv("RESEND_API_KEY", "").strip()
+    EMAIL_PROVIDER = _validate_email_provider(
+        os.getenv("EMAIL_PROVIDER", "smtp"),
+        RESEND_API_KEY,
+    )
+    EMAIL_FROM = os.getenv("EMAIL_FROM", "").strip()
+    if EMAIL_PROVIDER == "resend" and not EMAIL_FROM:
+        EMAIL_FROM = "onboarding@resend.dev"
     EMAIL_REMETENTE = os.getenv("EMAIL_REMETENTE", "")
     EMAIL_SENHA_APP = os.getenv("EMAIL_SENHA_APP", "")
     EMAIL_SERVER = os.getenv("EMAIL_SERVER", "smtp.gmail.com")

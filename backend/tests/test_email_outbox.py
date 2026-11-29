@@ -130,8 +130,10 @@ def test_new_recovery_request_waits_for_inflight_email_dispatch(
     request_results = []
     thread_errors = []
 
-    def send_recovery_email(destination, recovery_token):
-        sent.append((destination, recovery_token))
+    def send_recovery_email(
+        destination, recovery_token, idempotency_key=None
+    ):
+        sent.append((destination, recovery_token, idempotency_key))
         smtp_started.set()
         if not finish_smtp.wait(timeout=10):
             raise TimeoutError("Test did not release the mocked SMTP call.")
@@ -181,7 +183,9 @@ def test_new_recovery_request_waits_for_inflight_email_dispatch(
     assert thread_errors == []
     assert worker_results == [True]
     assert request_results[0].status_code == 200
-    assert sent == [(email, token)]
+    assert sent == [
+        (email, token, f"password-reset-outbox/{primeira['id']}")
+    ]
     assert _outbox_by_id(primeira["id"])["status"] == "sent"
     assert _outbox_row()["status"] == "pending"
 
@@ -259,15 +263,21 @@ def test_worker_recovers_stale_reservation_after_process_restart(
     enviados = []
     monkeypatch.setattr(
         "services.email_outbox_worker.EmailService.enviar_recuperacao_senha",
-        lambda email, recovery_token: (
-            enviados.append((email, recovery_token)) or True
+        lambda email, recovery_token, idempotency_key=None: (
+            enviados.append((email, recovery_token, idempotency_key)) or True
         ),
     )
 
     assert processar_proxima()
 
     atualizado = _outbox_row()
-    assert enviados == [("recovery-crash@example.com", token)]
+    assert enviados == [
+        (
+            "recovery-crash@example.com",
+            token,
+            f"password-reset-outbox/{row['id']}",
+        )
+    ]
     assert atualizado["status"] == "sent"
     assert atualizado["tentativas"] == 2
     assert atualizado["token_cifrado"] is None
@@ -294,7 +304,9 @@ def test_expired_recovery_email_fails_without_sending_or_reprocessing(
             cursor.close()
     monkeypatch.setattr(
         "services.email_outbox_worker.EmailService.enviar_recuperacao_senha",
-        lambda *_args: pytest.fail("Expired recovery links must not be sent."),
+        lambda *_args, **_kwargs: pytest.fail(
+            "Expired recovery links must not be sent."
+        ),
     )
 
     assert processar_proxima()
@@ -313,7 +325,7 @@ def test_smtp_failure_backoff_health_alert_and_manual_reprocessing(
     row = _outbox_row()
     monkeypatch.setattr(
         "services.email_outbox_worker.EmailService.enviar_recuperacao_senha",
-        lambda *_args: False,
+        lambda *_args, **_kwargs: False,
     )
 
     assert processar_proxima(max_tentativas=2)
@@ -364,7 +376,7 @@ def test_smtp_failure_backoff_health_alert_and_manual_reprocessing(
     assert EmailOutboxModel.reprocessar_falhos(row["id"]) == 1
     monkeypatch.setattr(
         "services.email_outbox_worker.EmailService.enviar_recuperacao_senha",
-        lambda *_args: True,
+        lambda *_args, **_kwargs: True,
     )
     assert processar_proxima()
     assert _outbox_row()["status"] == "sent"

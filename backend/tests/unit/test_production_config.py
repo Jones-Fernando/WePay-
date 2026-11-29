@@ -2,11 +2,27 @@ import pytest
 
 from config import (
     _validate_database_name_for_environment,
+    _validate_email_provider,
     _validate_password_reset_url,
     _validate_production_database_credentials,
     _validate_production_database_tls,
     _parse_cors_origins,
 )
+
+
+def test_email_provider_accepts_smtp_and_resend_case_insensitively():
+    assert _validate_email_provider(" SMTP ", "") == "smtp"
+    assert _validate_email_provider(" Resend ", "configured-key") == "resend"
+
+
+def test_email_provider_rejects_unknown_provider():
+    with pytest.raises(RuntimeError, match="EMAIL_PROVIDER"):
+        _validate_email_provider("unknown", "")
+
+
+def test_resend_provider_requires_api_key():
+    with pytest.raises(RuntimeError, match="RESEND_API_KEY"):
+        _validate_email_provider("resend", "")
 
 
 def test_default_cors_origins_allow_expo_web_on_localhost():

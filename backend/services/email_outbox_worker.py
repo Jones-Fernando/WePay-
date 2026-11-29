@@ -113,8 +113,9 @@ def processar_proxima(max_tentativas=_MAX_ATTEMPTS):
             if not EmailService.enviar_recuperacao_senha(
                 job["email_destino"],
                 token_em_claro,
+                idempotency_key=f"password-reset-outbox/{job['id']}",
             ):
-                raise RuntimeError("O servidor SMTP não confirmou o envio.")
+                raise RuntimeError("O provedor de e-mail não confirmou o envio.")
 
             EmailOutboxModel.marcar_enviado(job["id"])
         return True

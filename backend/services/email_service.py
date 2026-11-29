@@ -6,10 +6,14 @@ from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from urllib.parse import urlencode
 
+import httpx
+
 from config import Config
 from models.email_outbox_model import EmailOutboxModel
 
 logger = logging.getLogger(__name__)
+_RESEND_API_URL = "https://api.resend.com/emails"
+_RESEND_TIMEOUT_SECONDS = 15.0
 
 
 class EmailService:
@@ -36,14 +40,31 @@ class EmailService:
         return f"{base_url}/{route.lstrip('/')}?{urlencode(params)}"
 
     @staticmethod
-    def _enviar_email(email_destino: str, assunto: str, corpo_texto: str, corpo_html: str | None = None) -> bool:
+    def _enviar_email(
+        email_destino: str,
+        assunto: str,
+        corpo_texto: str,
+        corpo_html: str | None = None,
+        idempotency_key: str | None = None,
+    ) -> bool:
+        if Config.EMAIL_PROVIDER == "resend":
+            return EmailService._enviar_email_resend(
+                email_destino,
+                assunto,
+                corpo_texto,
+                corpo_html,
+                idempotency_key,
+            )
+
         if not Config.EMAIL_REMETENTE or not Config.EMAIL_SENHA_APP:
             logger.error("SMTP nao configurado; e-mail para %s nao enviado.", email_destino)
             return False
 
         mensagem = MIMEMultipart("alternative")
         mensagem["Subject"] = assunto
-        mensagem["From"] = f"WePay <{Config.EMAIL_REMETENTE}>"
+        mensagem["From"] = (
+            Config.EMAIL_FROM or f"WePay <{Config.EMAIL_REMETENTE}>"
+        )
         mensagem["To"] = email_destino
         mensagem.attach(MIMEText(corpo_texto, "plain", "utf-8"))
         if corpo_html:
@@ -73,7 +94,75 @@ class EmailService:
             return False
 
     @staticmethod
-    def enviar_recuperacao_senha(email_destino: str, token: str) -> bool:
+    def _enviar_email_resend(
+        email_destino: str,
+        assunto: str,
+        corpo_texto: str,
+        corpo_html: str | None,
+        idempotency_key: str | None,
+    ) -> bool:
+        if not Config.RESEND_API_KEY:
+            logger.error("RESEND_API_KEY nao configurada; e-mail nao enviado.")
+            return False
+
+        headers = {
+            "Authorization": f"Bearer {Config.RESEND_API_KEY}",
+            "Content-Type": "application/json",
+        }
+        if idempotency_key:
+            headers["Idempotency-Key"] = idempotency_key
+
+        payload = {
+            "from": Config.EMAIL_FROM,
+            "to": [email_destino],
+            "subject": assunto,
+            "text": corpo_texto,
+        }
+        if corpo_html:
+            payload["html"] = corpo_html
+
+        try:
+            response = httpx.post(
+                _RESEND_API_URL,
+                headers=headers,
+                json=payload,
+                timeout=_RESEND_TIMEOUT_SECONDS,
+            )
+            response.raise_for_status()
+        except httpx.HTTPStatusError as error:
+            logger.error(
+                "Resend rejeitou o envio de e-mail (HTTP %s).",
+                error.response.status_code,
+            )
+            return False
+        except httpx.TimeoutException:
+            logger.warning("Tempo limite excedido ao chamar a API do Resend.")
+            return False
+        except httpx.RequestError as error:
+            logger.warning(
+                "Falha de rede ao chamar a API do Resend (%s).",
+                type(error).__name__,
+            )
+            return False
+
+        try:
+            response_body = response.json()
+        except ValueError:
+            logger.error("Resposta do Resend nao contem JSON valido.")
+            return False
+        if not isinstance(response_body, dict) or not isinstance(
+            response_body.get("id"), str
+        ):
+            logger.error("Resposta do Resend nao confirmou o ID do e-mail.")
+            return False
+        return True
+
+    @staticmethod
+    def enviar_recuperacao_senha(
+        email_destino: str,
+        token: str,
+        idempotency_key: str | None = None,
+    ) -> bool:
         if Config.PASSWORD_RESET_URL:
             reset_config = Config.PASSWORD_RESET_URL.rstrip("/")
             from urllib.parse import urlparse
@@ -144,7 +233,20 @@ class EmailService:
               </div>
             </body></html>
             """
-        return EmailService._enviar_email(email_destino, "WePay - Recuperação de senha", texto, html)
+        if idempotency_key:
+            return EmailService._enviar_email(
+                email_destino,
+                "WePay - Recuperação de senha",
+                texto,
+                html,
+                idempotency_key=idempotency_key,
+            )
+        return EmailService._enviar_email(
+            email_destino,
+            "WePay - Recuperação de senha",
+            texto,
+            html,
+        )
 
     @staticmethod
     def enviar_convite(email_destino: str, grupo_nome: str, token: str) -> bool:

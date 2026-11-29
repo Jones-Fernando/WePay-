@@ -112,13 +112,33 @@ Os usuários afetados precisam usar “Esqueci minha senha” para definir uma n
 senha. Configure e teste o envio de e-mail antes da migração; contas sem acesso
 ao e-mail cadastrado precisam de um processo assistido de recuperação.
 
-Para Gmail, habilite a verificação em duas etapas e use uma senha de app em `EMAIL_SENHA_APP` (não use a senha normal da conta). Defina `EMAIL_REMETENTE`, `EMAIL_SERVER` e `EMAIL_PORT`. O SMTP é usado para instruções de recuperação de senha e convites de grupo; não é necessário para cadastrar ou entrar. A recuperação usa uma outbox MySQL transacional: a criação do token e do e-mail pendente ocorre na mesma transação, e o token de envio fica criptografado com Fernet, nunca em texto claro. Em produção, gere a chave uma vez e armazene-a como segredo:
+O envio por padrão usa SMTP. Para Gmail, habilite a verificação em duas etapas
+e use uma senha de app em `EMAIL_SENHA_APP` (não use a senha normal da conta);
+configure também `EMAIL_REMETENTE`, `EMAIL_SERVER` e `EMAIL_PORT`. Para usar o
+Resend, configure `EMAIL_PROVIDER=resend`, `RESEND_API_KEY` e `EMAIL_FROM`;
+sem um remetente específico, o backend usa `onboarding@resend.dev`. A chave da
+API só é lida da variável de ambiente. E-mails de recuperação e convites usam
+o provedor selecionado.
+
+A recuperação usa uma outbox MySQL transacional: o token e o e-mail pendente
+são gravados na mesma transação, e o token da outbox fica criptografado com
+Fernet, nunca em texto claro. Em produção, gere a chave uma vez e armazene-a
+como segredo:
 
 ```bash
 .venv/bin/python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'
 ```
 
-Mantenha `EMAIL_OUTBOX_ENCRYPTION_KEY` estável e igual na API e no worker; alterar ou perder a chave impede o envio dos itens pendentes já criptografados. O worker repete falhas SMTP com espera progressiva (30, 60, 120, 240 e até 300 segundos), por no máximo oito tentativas. Falhas finais ficam em estado `failed`, aparecem no health check e geram eventos críticos no journal. Cada link expira em 30 minutos e só pode ser usado uma vez. Solicitações adicionais não invalidam links já enviados; ao redefinir a senha, todos os outros tokens ativos são invalidados. As solicitações de recuperação também têm limites por IP e por endereço de e-mail normalizado. A migração libera contas anteriormente pendentes e novos cadastros ficam disponíveis para login imediatamente.
+Mantenha `EMAIL_OUTBOX_ENCRYPTION_KEY` estável e igual na API e no worker;
+alterar ou perder a chave impede o envio dos itens pendentes já criptografados.
+O worker repete falhas com espera progressiva (30, 60, 120, 240 e até 300
+segundos), por no máximo oito tentativas. Falhas finais ficam em estado
+`failed`, aparecem no health check e geram eventos críticos no journal. Cada
+link expira em 30 minutos e só pode ser usado uma vez. Solicitações adicionais
+não invalidam links já enviados; ao redefinir a senha, todos os outros tokens
+ativos são invalidados. As solicitações de recuperação também têm limites por
+IP e por endereço de e-mail normalizado. A migração libera contas anteriormente
+pendentes e novos cadastros ficam disponíveis para login imediatamente.
 Ao alterar ou redefinir a senha, todas as sessões existentes são invalidadas e o usuário precisa entrar novamente.
 Ao excluir uma conta, a senha atual é exigida, dados pessoais e despesas pessoais são removidos e a identidade é anonimizada nos grupos compartilhados. Grupos sem outros participantes são removidos; nos grupos com outros participantes, o histórico é preservado e a administração é transferida para um membro ativo quando disponível. Descrições e observações livres dos registros compartilhados permanecem como foram lançadas.
 A foto de perfil pode ser atualizada por `PUT /api/auth/avatar` com uma imagem JPEG, PNG ou WEBP de até 1,5 MB. A foto é removida ao anonimizar a conta.
@@ -304,6 +324,37 @@ waitress-serve --host=0.0.0.0 --port=5000 wsgi:app
 Configure o proxy reverso para usar HTTPS e encaminhar requisições para o
 Waitress. Não execute `python app.py` em produção; esse comando é restrito ao
 servidor de desenvolvimento.
+
+### Railway: API, worker e e-mail
+
+Na Railway Free, use um serviço Cron separado para executar o worker sob
+demanda, em vez de manter um processo contínuo. Configure a API com
+`waitress-serve --host=0.0.0.0 --port=$PORT wsgi:app`. No serviço do worker,
+use o comando `python -m services.email_outbox_worker --once` e o agendamento
+`*/5 * * * *`; a Railway exige pelo menos cinco minutos entre execuções.
+`--once` processa no máximo um e-mail por execução. A plataforma ignora a
+próxima execução se a anterior ainda estiver ativa, e a reserva transacional
+do banco impede que dois workers reivindiquem o mesmo item ao mesmo tempo.
+Essa configuração economiza recursos em baixo volume, com atraso potencial de
+até cinco minutos ou mais devido à precisão não garantida do cron. Para filas
+frequentes, use um worker contínuo em um plano adequado.
+
+Configure o serviço da API e o Cron com `APP_ENV=production`, acesso ao mesmo
+banco e o mesmo `EMAIL_OUTBOX_ENCRYPTION_KEY`. Na Railway Free, selecione
+`EMAIL_PROVIDER=resend`, defina `RESEND_API_KEY` como segredo e
+`EMAIL_FROM=onboarding@resend.dev` para os testes iniciais. Para que o link
+abra no frontend publicado, configure
+`FRONTEND_URL=https://jones-fernando.github.io/WePay-/` e
+`PASSWORD_RESET_URL=https://jones-fernando.github.io/WePay-/redefinir-senha`.
+`EMAIL_REMETENTE`, `EMAIL_SENHA_APP`, `EMAIL_SERVER` e `EMAIL_PORT` continuam
+disponíveis quando `EMAIL_PROVIDER=smtp`.
+
+O Resend usa HTTPS, então não depende da saída SMTP bloqueada nos planos Free,
+Trial e Hobby da Railway. O remetente de onboarding serve para testes; para
+envios a destinatários reais, configure um domínio verificado no Resend e
+atualize `EMAIL_FROM`. Veja a
+[documentação de rede de saída da Railway](https://docs.railway.com/networking/outbound-networking)
+e a [documentação de idempotência do Resend](https://resend.com/docs/dashboard/emails/idempotency-keys).
 
 O rate limiter usa `REMOTE_ADDR` e não confia em `X-Forwarded-For` por padrão.
 Se a implantação estiver atrás de um proxy, configure `TRUSTED_PROXY_HOPS` com

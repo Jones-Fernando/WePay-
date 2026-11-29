@@ -126,6 +126,59 @@ def test_process_marks_used_token_as_cancelled_without_sending(
     assert cancelled == [(3, False)]
 
 
+def test_worker_uses_outbox_id_as_resend_idempotency_key(monkeypatch):
+    sent = []
+    monkeypatch.setattr(
+        email_outbox_worker.EmailOutboxModel,
+        "reivindicar_proxima",
+        staticmethod(
+            lambda *_args: {
+                "id": 42,
+                "recuperacao_token_id": 8,
+                "email_destino": "user@example.com",
+                "token_cifrado": "encrypted",
+                "tentativas": 1,
+            }
+        ),
+    )
+    monkeypatch.setattr(
+        email_outbox_worker.EmailOutboxModel,
+        "bloquear_token_para_envio",
+        staticmethod(
+            lambda _token_id: _token_lock(
+                {"usado_em": None, "nao_expirado": 1}
+            )
+        ),
+    )
+    monkeypatch.setattr(
+        "services.email_outbox_worker.decrypt_recovery_token",
+        lambda _ciphertext: "decrypted-token",
+    )
+    monkeypatch.setattr(
+        email_outbox_worker.EmailService,
+        "enviar_recuperacao_senha",
+        staticmethod(
+            lambda email, token, idempotency_key: (
+                sent.append((email, token, idempotency_key)) or True
+            )
+        ),
+    )
+    monkeypatch.setattr(
+        email_outbox_worker.EmailOutboxModel,
+        "marcar_enviado",
+        staticmethod(lambda _outbox_id: True),
+    )
+
+    assert email_outbox_worker.processar_proxima()
+    assert sent == [
+        (
+            "user@example.com",
+            "decrypted-token",
+            "password-reset-outbox/42",
+        )
+    ]
+
+
 @pytest.mark.parametrize(
     ("token", "max_attempts", "expected_level"),
     [
