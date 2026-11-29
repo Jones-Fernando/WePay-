@@ -86,28 +86,50 @@ jobs:
 
       - name: Wait for MySQL
         run: |
+          mysql_stderr=$(mktemp)
+          trap 'rm -f "$mysql_stderr"' EXIT
+
           for attempt in $(seq 1 60); do
-            if docker exec wepay-ci-mysql mysql \
-              --protocol=TCP \
-              -h127.0.0.1 \
-              -P3307 \
+            : > "$mysql_stderr"
+            if mysql_port=$(docker exec \
+              -e MYSQL_PWD=root-test-only \
+              wepay-ci-mysql mysql \
+              --protocol=SOCKET \
               -uroot \
-              -proot-test-only \
-              -e "SELECT 1;" >/dev/null 2>&1; then
-              echo "MySQL is ready."
-              exit 0
+              --batch \
+              --skip-column-names \
+              --execute="SELECT @@port;" 2>"$mysql_stderr"); then
+              if [ "$mysql_port" = "3307" ]; then
+                echo "MySQL is ready on port 3307 (Unix socket check passed)."
+                exit 0
+              fi
+              echo "MySQL socket responded, but reported unexpected port: $mysql_port"
+              if [ -s "$mysql_stderr" ]; then
+                cat "$mysql_stderr"
+              fi
+            else
+              echo "MySQL Unix socket check failed on attempt $attempt."
+              if [ -s "$mysql_stderr" ]; then
+                cat "$mysql_stderr"
+              fi
             fi
             sleep 2
           done
 
-          docker logs wepay-ci-mysql
+          echo "MySQL did not become ready on port 3307. Container diagnostics:"
+          docker ps -a --filter name=wepay-ci-mysql
+          docker inspect --format='State={{.State.Status}} ExitCode={{.State.ExitCode}} Error={{.State.Error}}' wepay-ci-mysql || true
+          docker logs --tail 100 wepay-ci-mysql || true
           exit 1
 
       - name: Configure dedicated MySQL test accounts
         run: |
-          docker exec -i wepay-ci-mysql mysql \
+          docker exec -i \
+            -e MYSQL_PWD=root-test-only \
+            wepay-ci-mysql mysql \
+            --protocol=SOCKET \
             -uroot \
-            -proot-test-only <<'SQL'
+            <<'SQL'
           CREATE USER 'wepay_test'@'127.0.0.1'
             IDENTIFIED BY 'wepay_test';
 
@@ -120,6 +142,40 @@ jobs:
           GRANT ALL PRIVILEGES ON `wepay_test`.*
             TO 'wepay_test'@'localhost';
           SQL
+
+      - name: Validate dedicated MySQL TCP connection
+        run: |
+          tcp_stderr=$(mktemp)
+          trap 'rm -f "$tcp_stderr"' EXIT
+
+          if validation=$(docker exec \
+            -e MYSQL_PWD="$DB_PASSWORD" \
+            wepay-ci-mysql mysql \
+            --protocol=TCP \
+            -h127.0.0.1 \
+            -P3307 \
+            --user="$DB_USER" \
+            --database="$DB_NAME" \
+            --batch \
+            --skip-column-names \
+            --execute="SELECT DATABASE() = 'wepay_test', SUBSTRING_INDEX(CURRENT_USER(), '@', 1) = 'wepay_test', @@port = 3307;" 2>"$tcp_stderr"); then
+            if [ "$validation" != "$(printf '1\t1\t1')" ]; then
+              echo "Dedicated test-user TCP validation returned unexpected checks: $validation"
+              if [ -s "$tcp_stderr" ]; then
+                cat "$tcp_stderr"
+              fi
+              exit 1
+            fi
+          else
+            echo "Dedicated test-user TCP validation failed."
+            if [ -s "$tcp_stderr" ]; then
+              cat "$tcp_stderr"
+            fi
+            docker logs --tail 100 wepay-ci-mysql || true
+            exit 1
+          fi
+
+          echo "Dedicated user connected to wepay_test over TCP on port 3307."
 
       - run: python -m pip install -r requirements-dev.txt
 
