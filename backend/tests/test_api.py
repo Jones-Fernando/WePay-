@@ -1449,7 +1449,7 @@ def test_group_api_covers_membership_and_admin_crud(client):
         json={"nome": "Nome alterado"},
         headers=member_headers,
     ).status_code == 403
-    for icone_invalido in ("📱", [], 1):
+    for icone_invalido in ("🔮", [], 1):
         assert client.put(
             f"/api/grupos/{grupo_id}",
             json={"nome": "Nome válido", "descricao": "", "icone": icone_invalido},

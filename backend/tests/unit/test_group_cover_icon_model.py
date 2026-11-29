@@ -99,6 +99,30 @@ def test_listar_legacy_catalog_exposes_available_icons_without_writes(monkeypatc
     connection.commit.assert_not_called()
 
 
+def test_listar_new_user_starts_with_curated_defaults(monkeypatch):
+    resultado, cursor, connection = _listar_com_dados_falsos(
+        monkeypatch,
+        ocultos=set(),
+        existentes=set(),
+        opcoes_ativas=[],
+    )
+    icones_padrao = {
+        icone for icone, _nome in DEFAULT_GROUP_COVER_ICONS
+    }
+    icones_disponiveis = {
+        icone for icone, _nome in AVAILABLE_GROUP_COVER_ICONS
+    }
+
+    assert {
+        opcao["icone"]
+        for opcao in resultado["icones"]
+        if opcao["origem"] == "padrao"
+    } == icones_padrao
+    assert set(resultado["ocultos"]) == icones_disponiveis - icones_padrao
+    assert all(query.startswith("SELECT ") for query in cursor.queries)
+    connection.commit.assert_not_called()
+
+
 def test_substituir_ocultos_persists_catalog_marker(monkeypatch):
     cursor = FakeCursor()
     connection = Mock()

@@ -54,7 +54,12 @@ class GrupoIconeCapaModel:
             and item["opcao_id"] in icones_disponiveis
         }
         if GROUP_COVER_CATALOG_MARKER not in opcoes_existentes:
-            icones_visiveis = icones_disponiveis - ocultos_anteriores
+            if not opcoes_existentes and not ocultos_anteriores:
+                icones_visiveis = {
+                    icone for icone, _nome in opcoes_padrao
+                }
+            else:
+                icones_visiveis = icones_disponiveis - ocultos_anteriores
         else:
             icones_visiveis = set(ativos_padrao)
             icones_visiveis.update(

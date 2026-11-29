@@ -90,6 +90,11 @@ def test_database_connections_use_a_shared_resetting_pool(monkeypatch):
 
     monkeypatch.setattr(database_connection, "_connection_pool", None)
     monkeypatch.setattr(
+        database_connection.Config,
+        "ENVIRONMENT",
+        "development",
+    )
+    monkeypatch.setattr(
         database_connection,
         "mysql_connector",
         SimpleNamespace(
@@ -110,6 +115,11 @@ def test_database_connections_use_a_shared_resetting_pool(monkeypatch):
 
 def test_server_level_database_connection_remains_unpooled(monkeypatch):
     connected = []
+    monkeypatch.setattr(
+        database_connection.Config,
+        "ENVIRONMENT",
+        "development",
+    )
     monkeypatch.setattr(
         database_connection,
         "mysql_connector",
@@ -160,6 +170,11 @@ def test_ensure_mysql_database_does_not_create_an_existing_database(monkeypatch)
             self.closed = True
 
     connection = Connection()
+    monkeypatch.setattr(
+        database_connection.Config,
+        "ENVIRONMENT",
+        "development",
+    )
     monkeypatch.setattr(
         database_connection,
         "_connect_mysql",

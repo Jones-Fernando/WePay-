@@ -20,6 +20,7 @@ def test_default_group_cover_catalog_is_curated_and_customizable():
     assert 12 <= len(DEFAULT_GROUP_COVER_ICONS) <= 20
     assert len(default_icons) == len(DEFAULT_GROUP_COVER_ICONS)
     assert {"👥", "✈️", "🏠"} <= default_icons
+    assert "📱" in GROUP_COVER_ICON_VALUES
     assert "🚿" not in default_icons
     assert "🚿" in GROUP_COVER_ICON_VALUES
     assert {"🚇", "🧾", "💳", "🎭", "🧩"} <= GROUP_COVER_ICON_VALUES
@@ -74,6 +75,35 @@ def test_group_creation_rejects_unavailable_cover_icon():
 
     assert status == 400
     assert response.get_json()["status"] == "erro"
+
+
+def test_group_update_accepts_available_phone_icon(monkeypatch):
+    atualizado = []
+    monkeypatch.setattr(
+        "controllers.grupo_controller.ParticipanteModel.buscar",
+        lambda *_args: {"papel": "admin", "ativo": 1},
+    )
+    monkeypatch.setattr(
+        "controllers.grupo_controller.GrupoModel.buscar_por_id",
+        lambda _grupo_id: {"id": 31},
+    )
+    monkeypatch.setattr(
+        "controllers.grupo_controller.GrupoModel.atualizar",
+        lambda *args, **kwargs: atualizado.append((args, kwargs)),
+    )
+
+    with Flask(__name__).test_request_context(
+        "/api/grupos/31",
+        method="PUT",
+        json={"nome": "Grupo telefone", "descricao": "", "icone": "📱"},
+    ):
+        response, status = GrupoController.atualizar(10, 31)
+
+    assert status == 200
+    assert response.get_json()["status"] == "sucesso"
+    assert atualizado == [
+        ((31, "Grupo telefone", None), {"icone": "📱"})
+    ]
 
 
 @pytest.mark.parametrize(
