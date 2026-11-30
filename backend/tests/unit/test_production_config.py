@@ -10,9 +10,37 @@ from config import (
 )
 
 
-def test_email_provider_accepts_smtp_and_resend_case_insensitively():
+def test_email_provider_accepts_existing_providers_case_insensitively():
     assert _validate_email_provider(" SMTP ", "") == "smtp"
     assert _validate_email_provider(" Resend ", "configured-key") == "resend"
+
+
+def test_gmail_provider_requires_oauth_credentials_and_official_sender():
+    assert _validate_email_provider(
+        " Gmail ",
+        "",
+        "client-id",
+        "client-secret",
+        "refresh-token",
+        "WePay <wepayfinanceapp@gmail.com>",
+    ) == "gmail"
+
+    with pytest.raises(RuntimeError, match="GMAIL_CLIENT_ID"):
+        _validate_email_provider(
+            "gmail",
+            "",
+            email_from="WePay <wepayfinanceapp@gmail.com>",
+        )
+
+    with pytest.raises(RuntimeError, match="EMAIL_FROM"):
+        _validate_email_provider(
+            "gmail",
+            "",
+            "client-id",
+            "client-secret",
+            "refresh-token",
+            "WePay <other@example.com>",
+        )
 
 
 def test_email_provider_rejects_unknown_provider():

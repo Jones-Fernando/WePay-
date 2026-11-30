@@ -6,6 +6,7 @@ from email import message_from_string
 
 import services.email_service as email_service
 from services.email_service import EmailService
+from services.gmail_email_provider import PermanentEmailError
 
 _enviar_email = EmailService._enviar_email
 
@@ -459,6 +460,23 @@ def test_group_invitation_email_contains_deep_link_and_escapes_group_name(monkey
     assert "https://wepay.example.com/convite?token=token-de-convite" in texto
     assert "Grupo &lt;Teste&gt;" in html
     assert "href='https://wepay.example.com/convite?token=token-de-convite'" in html
+
+
+def test_group_invitation_reports_permanent_provider_failure(monkeypatch):
+    def reject_permanently(*_args, **_kwargs):
+        raise PermanentEmailError("Gmail OAuth authorization was rejected.")
+
+    monkeypatch.setattr(
+        EmailService,
+        "_enviar_email",
+        staticmethod(reject_permanently),
+    )
+
+    assert not EmailService.enviar_convite(
+        "pessoa@example.com",
+        "Grupo",
+        "token-de-convite",
+    )
 
 
 def test_password_recovery_email_contains_clickable_web_link(monkeypatch):

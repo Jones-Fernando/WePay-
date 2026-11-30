@@ -4,6 +4,7 @@ import hmac
 import os
 import re
 from collections.abc import MutableMapping
+from email.utils import parseaddr
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -253,14 +254,38 @@ def _validate_test_rate_limit_storage(
         )
 
 
-def _validate_email_provider(provider: str, resend_api_key: str) -> str:
+def _validate_email_provider(
+    provider: str,
+    resend_api_key: str,
+    gmail_client_id: str = "",
+    gmail_client_secret: str = "",
+    gmail_refresh_token: str = "",
+    email_from: str = "",
+) -> str:
     normalized_provider = provider.strip().lower()
-    if normalized_provider not in {"smtp", "resend"}:
-        raise RuntimeError("EMAIL_PROVIDER deve ser smtp ou resend.")
+    if normalized_provider not in {"smtp", "resend", "gmail"}:
+        raise RuntimeError("EMAIL_PROVIDER deve ser smtp, resend ou gmail.")
     if normalized_provider == "resend" and not resend_api_key.strip():
         raise RuntimeError(
             "RESEND_API_KEY deve ser configurada quando EMAIL_PROVIDER=resend."
         )
+    if normalized_provider == "gmail":
+        if not all(
+            (
+                gmail_client_id.strip(),
+                gmail_client_secret.strip(),
+                gmail_refresh_token.strip(),
+            )
+        ):
+            raise RuntimeError(
+                "GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET e GMAIL_REFRESH_TOKEN "
+                "devem ser configuradas quando EMAIL_PROVIDER=gmail."
+            )
+        if parseaddr(email_from)[1].lower() != "wepayfinanceapp@gmail.com":
+            raise RuntimeError(
+                "EMAIL_FROM deve usar wepayfinanceapp@gmail.com quando "
+                "EMAIL_PROVIDER=gmail."
+            )
     return normalized_provider
 
 
@@ -409,11 +434,18 @@ class Config:
             "Cookies SameSite=None exigem AUTH_REFRESH_COOKIE_SECURE=true."
         )
     RESEND_API_KEY = os.getenv("RESEND_API_KEY", "").strip()
+    GMAIL_CLIENT_ID = os.getenv("GMAIL_CLIENT_ID", "").strip()
+    GMAIL_CLIENT_SECRET = os.getenv("GMAIL_CLIENT_SECRET", "").strip()
+    GMAIL_REFRESH_TOKEN = os.getenv("GMAIL_REFRESH_TOKEN", "").strip()
+    EMAIL_FROM = os.getenv("EMAIL_FROM", "").strip()
     EMAIL_PROVIDER = _validate_email_provider(
         os.getenv("EMAIL_PROVIDER", "smtp"),
         RESEND_API_KEY,
+        GMAIL_CLIENT_ID,
+        GMAIL_CLIENT_SECRET,
+        GMAIL_REFRESH_TOKEN,
+        EMAIL_FROM,
     )
-    EMAIL_FROM = os.getenv("EMAIL_FROM", "").strip()
     if EMAIL_PROVIDER == "resend" and not EMAIL_FROM:
         EMAIL_FROM = "onboarding@resend.dev"
     EMAIL_REMETENTE = os.getenv("EMAIL_REMETENTE", "")

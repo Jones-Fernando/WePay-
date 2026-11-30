@@ -7,6 +7,7 @@ from contextlib import contextmanager
 import pytest
 
 from services import email_outbox_worker
+from services.gmail_email_provider import PermanentEmailError
 
 
 @contextmanager
@@ -177,6 +178,59 @@ def test_worker_uses_outbox_id_as_resend_idempotency_key(monkeypatch):
             "password-reset-outbox/42",
         )
     ]
+
+
+def test_worker_marks_permanent_gmail_failure_without_retrying(
+    monkeypatch, caplog
+):
+    monkeypatch.setattr(
+        email_outbox_worker.EmailOutboxModel,
+        "reivindicar_proxima",
+        staticmethod(
+            lambda *_args: {
+                "id": 42,
+                "recuperacao_token_id": 8,
+                "email_destino": "user@example.com",
+                "token_cifrado": "encrypted",
+                "tentativas": 1,
+            }
+        ),
+    )
+    monkeypatch.setattr(
+        email_outbox_worker.EmailOutboxModel,
+        "bloquear_token_para_envio",
+        staticmethod(
+            lambda _token_id: _token_lock(
+                {"usado_em": None, "nao_expirado": 1}
+            )
+        ),
+    )
+    monkeypatch.setattr(
+        "services.email_outbox_worker.decrypt_recovery_token",
+        lambda _ciphertext: "decrypted-token",
+    )
+
+    def fail_permanently(*_args, **_kwargs):
+        raise PermanentEmailError("Gmail OAuth authorization was rejected.")
+
+    monkeypatch.setattr(
+        email_outbox_worker.EmailService,
+        "enviar_recuperacao_senha",
+        staticmethod(fail_permanently),
+    )
+    failures = []
+    monkeypatch.setattr(
+        email_outbox_worker.EmailOutboxModel,
+        "registrar_falha",
+        staticmethod(lambda *args: failures.append(args) or True),
+    )
+
+    assert email_outbox_worker.processar_proxima()
+    assert len(failures) == 1
+    assert failures[0][0:2] == (42, 1)
+    assert str(failures[0][2]) == "Gmail OAuth authorization was rejected."
+    assert failures[0][3] == 1
+    assert "erro permanente" in caplog.text
 
 
 @pytest.mark.parametrize(

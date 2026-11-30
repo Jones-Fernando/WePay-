@@ -112,13 +112,24 @@ Os usuários afetados precisam usar “Esqueci minha senha” para definir uma n
 senha. Configure e teste o envio de e-mail antes da migração; contas sem acesso
 ao e-mail cadastrado precisam de um processo assistido de recuperação.
 
-O envio por padrão usa SMTP. Para Gmail, habilite a verificação em duas etapas
-e use uma senha de app em `EMAIL_SENHA_APP` (não use a senha normal da conta);
-configure também `EMAIL_REMETENTE`, `EMAIL_SERVER` e `EMAIL_PORT`. Para usar o
-Resend, configure `EMAIL_PROVIDER=resend`, `RESEND_API_KEY` e `EMAIL_FROM`;
-sem um remetente específico, o backend usa `onboarding@resend.dev`. A chave da
-API só é lida da variável de ambiente. E-mails de recuperação e convites usam
-o provedor selecionado.
+O envio por padrão usa SMTP. Para Gmail via SMTP, habilite a verificação em
+duas etapas e use uma senha de app em `EMAIL_SENHA_APP` (não use a senha normal
+da conta); configure também `EMAIL_REMETENTE`, `EMAIL_SERVER` e `EMAIL_PORT`.
+Para usar o Resend, configure `EMAIL_PROVIDER=resend`, `RESEND_API_KEY` e
+`EMAIL_FROM`; sem um remetente específico, o backend usa `onboarding@resend.dev`.
+A chave da API só é lida da variável de ambiente. E-mails de recuperação e
+convites usam o provedor selecionado.
+
+Para usar a Gmail API com OAuth, configure `EMAIL_PROVIDER=gmail`,
+`EMAIL_FROM=WePay <wepayfinanceapp@gmail.com>` e as variáveis
+`GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET` e `GMAIL_REFRESH_TOKEN`. Autorize a
+conta remetente por um fluxo OAuth offline e solicite somente o escopo
+`https://www.googleapis.com/auth/gmail.send`; o backend usa `google-auth` para
+renovar access tokens e envia mensagens MIME pela API HTTPS. Não use credenciais
+de service account para essa conta Gmail pessoal, nem solicite escopos de leitura
+da caixa de entrada. O escopo `gmail.send` é classificado pelo Google como
+sensível; confirme a verificação OAuth e a elegibilidade do uso transacional
+antes de ativar o provedor em produção.
 
 A recuperação usa uma outbox MySQL transacional: o token e o e-mail pendente
 são gravados na mesma transação, e o token da outbox fica criptografado com
@@ -133,8 +144,13 @@ Mantenha `EMAIL_OUTBOX_ENCRYPTION_KEY` estável e igual na API e no worker;
 alterar ou perder a chave impede o envio dos itens pendentes já criptografados.
 O worker repete falhas com espera progressiva (30, 60, 120, 240 e até 300
 segundos), por no máximo oito tentativas. Falhas finais ficam em estado
-`failed`, aparecem no health check e geram eventos críticos no journal. Cada
-link expira em 30 minutos e só pode ser usado uma vez. Solicitações adicionais
+`failed`, aparecem no health check e geram eventos críticos no journal. A
+reserva transacional impede workers simultâneos no mesmo item. O Resend recebe
+uma chave de idempotência por item; a Gmail API não oferece garantia
+equivalente. Uma queda ou timeout depois de o Gmail aceitar a mensagem pode
+resultar em reenvio, embora as tentativas de recuperação usem o mesmo link de
+uso único.
+O link expira em 30 minutos e só pode ser usado uma vez. Solicitações adicionais
 não invalidam links já enviados; ao redefinir a senha, todos os outros tokens
 ativos são invalidados. As solicitações de recuperação também têm limites por
 IP e por endereço de e-mail normalizado. A migração libera contas anteriormente
@@ -348,6 +364,16 @@ abra no frontend publicado, configure
 `PASSWORD_RESET_URL=https://jones-fernando.github.io/WePay-/redefinir-senha`.
 `EMAIL_REMETENTE`, `EMAIL_SENHA_APP`, `EMAIL_SERVER` e `EMAIL_PORT` continuam
 disponíveis quando `EMAIL_PROVIDER=smtp`.
+
+Para a Gmail API, configure `EMAIL_PROVIDER=gmail`,
+`EMAIL_FROM=WePay <wepayfinanceapp@gmail.com>` e `GMAIL_CLIENT_ID`,
+`GMAIL_CLIENT_SECRET` e `GMAIL_REFRESH_TOKEN` como variáveis seguras **nos dois
+serviços**, API e Cron. O refresh token deve ser emitido por consentimento OAuth
+offline da conta remetente e nunca incluído no repositório. Mantenha
+`EMAIL_OUTBOX_ENCRYPTION_KEY` idêntica nos serviços e mantenha as credenciais do
+Resend até concluir a validação e preservar a possibilidade de rollback. Não
+ative o Gmail em produção antes de confirmar a verificação OAuth aplicável e a
+elegibilidade do envio transacional perante as políticas do Google.
 
 O Resend usa HTTPS, então não depende da saída SMTP bloqueada nos planos Free,
 Trial e Hobby da Railway. O remetente de onboarding serve para testes; para

@@ -8,6 +8,7 @@ from pathlib import Path
 
 from models.email_outbox_model import EmailOutboxModel
 from services.email_service import EmailService
+from services.gmail_email_provider import PermanentEmailError
 from utils.email_token_cipher import decrypt_recovery_token
 
 
@@ -118,6 +119,19 @@ def processar_proxima(max_tentativas=_MAX_ATTEMPTS):
                 raise RuntimeError("O provedor de e-mail não confirmou o envio.")
 
             EmailOutboxModel.marcar_enviado(job["id"])
+        return True
+    except PermanentEmailError as erro:
+        atualizado = EmailOutboxModel.registrar_falha(
+            job["id"],
+            job["tentativas"],
+            erro,
+            job["tentativas"],
+        )
+        if atualizado:
+            _LOGGER.critical(
+                "E-mail de recuperação %s falhou por erro permanente do provedor.",
+                job["id"],
+            )
         return True
     except Exception as erro:
         atualizado = EmailOutboxModel.registrar_falha(

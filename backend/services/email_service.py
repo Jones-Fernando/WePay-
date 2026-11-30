@@ -9,6 +9,7 @@ from urllib.parse import urlencode
 import httpx
 
 from config import Config
+from services.gmail_email_provider import GmailEmailProvider, PermanentEmailError
 from models.email_outbox_model import EmailOutboxModel
 
 logger = logging.getLogger(__name__)
@@ -54,6 +55,14 @@ class EmailService:
                 corpo_texto,
                 corpo_html,
                 idempotency_key,
+            )
+        if Config.EMAIL_PROVIDER == "gmail":
+            # Gmail has no provider idempotency; outbox delivery stays at-least-once.
+            return GmailEmailProvider.enviar(
+                email_destino,
+                assunto,
+                corpo_texto,
+                corpo_html,
             )
 
         if not Config.EMAIL_REMETENTE or not Config.EMAIL_SENHA_APP:
@@ -272,12 +281,23 @@ class EmailService:
           </div>
         </body></html>
         """
-        return EmailService._enviar_email(email_destino, f"WePay - Convite para {grupo_nome}", texto, html)
+        try:
+            return EmailService._enviar_email(
+                email_destino,
+                f"WePay - Convite para {grupo_nome}",
+                texto,
+                html,
+            )
+        except PermanentEmailError:
+            return False
 
     @staticmethod
     def enviar_email_teste(email_destino: str) -> bool:
-        return EmailService._enviar_email(
-            email_destino,
-            "WePay - Teste de Email",
-            "Este é um email de teste do WePay.",
-        )
+        try:
+            return EmailService._enviar_email(
+                email_destino,
+                "WePay - Teste de Email",
+                "Este é um email de teste do WePay.",
+            )
+        except PermanentEmailError:
+            return False
