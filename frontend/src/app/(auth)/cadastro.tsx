@@ -22,6 +22,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { authApi } from "@/services/api";
 import { validarSenhaNova } from "@/constants/password";
 import { Alert } from "@/services/feedback";
+import { LegalNavigation } from "@/components/LegalNavigation";
 
 export default function Cadastro() {
   const Cores = useAppTheme();
@@ -269,6 +270,9 @@ export default function Cadastro() {
               </Text>
             </TouchableOpacity>
           </View>
+          <View style={styles.legalLinks}>
+            <LegalNavigation />
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -446,4 +450,7 @@ const createStyles = (Cores: PaletaSemantica) => StyleSheet.create({
     marginLeft: 5,
   },
 
+  legalLinks: {
+    marginTop: 24,
+  },
 });

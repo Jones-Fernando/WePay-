@@ -25,6 +25,7 @@ import { router, useLocalSearchParams } from "expo-router";
 import { useUsuario } from "@/contexts/UsuarioContext";
 import { Alert } from "@/services/feedback";
 import { ApiError } from "@/services/api";
+import { LegalNavigation } from "@/components/LegalNavigation";
 
 export default function Index() {
   const Cores = useAppTheme();
@@ -232,6 +233,9 @@ export default function Index() {
               </Text>
             </TouchableOpacity>
           </View>
+          <View style={styles.legalLinks}>
+            <LegalNavigation />
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -409,5 +413,9 @@ const createStyles = (Cores: PaletaSemantica) => StyleSheet.create({
     fontSize: 13,
     fontWeight: "700",
     marginLeft: 5,
+  },
+
+  legalLinks: {
+    marginTop: 24,
   },
 });

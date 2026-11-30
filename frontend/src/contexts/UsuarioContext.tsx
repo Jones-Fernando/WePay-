@@ -54,8 +54,13 @@ function obterIniciais(nome: string) {
 
 export function UsuarioProvider({ children }: PropsWithChildren) {
   const segments = useSegments();
-  const isAuthRoute = segments[0] === "(auth)";
-  const isPublicRoute = isAuthRoute || segments[0] === "redefinir-senha";
+  const firstSegment: string = segments[0];
+  const isAuthRoute = firstSegment === "(auth)";
+  const isPublicRoute =
+    isAuthRoute ||
+    firstSegment === "redefinir-senha" ||
+    firstSegment === "privacidade" ||
+    firstSegment === "termos-de-uso";
   const [usuario, setUsuario] = useState<Usuario | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [erroRestauracao, setErroRestauracao] = useState<string | null>(null);
