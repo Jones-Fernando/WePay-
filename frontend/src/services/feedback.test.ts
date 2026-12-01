@@ -1,8 +1,9 @@
-import { Alert as NativeAlert } from "react-native";
+import { Alert as NativeAlert, Platform } from "react-native";
 import { Alert, subscribeFeedback } from "@/services/feedback";
 
 jest.mock("react-native", () => ({
   Alert: { alert: jest.fn() },
+  Platform: { OS: "ios" },
 }));
 
 describe("global feedback", () => {
@@ -10,6 +11,7 @@ describe("global feedback", () => {
   let unsubscribe: () => void;
 
   beforeEach(() => {
+    Object.defineProperty(Platform, "OS", { value: "ios", configurable: true });
     notifications = [];
     unsubscribe = subscribeFeedback((notice) => {
       notifications.push(notice);
@@ -18,6 +20,7 @@ describe("global feedback", () => {
 
   afterEach(() => {
     unsubscribe();
+    jest.restoreAllMocks();
     jest.clearAllMocks();
   });
 
@@ -59,5 +62,39 @@ describe("global feedback", () => {
       buttons,
     );
     expect(notifications).toHaveLength(0);
+  });
+
+  it("executes the destructive action after a Web confirmation", () => {
+    Object.defineProperty(Platform, "OS", { value: "web", configurable: true });
+    const onCancel = jest.fn();
+    const onRemove = jest.fn();
+    window.confirm = jest.fn(() => true);
+
+    Alert.alert("Remover participante", "O histórico será preservado.", [
+      { text: "Cancelar", style: "cancel", onPress: onCancel },
+      { text: "Remover", style: "destructive", onPress: onRemove },
+    ]);
+
+    expect(window.confirm).toHaveBeenCalledWith(
+      "Remover participante\n\nO histórico será preservado.",
+    );
+    expect(onRemove).toHaveBeenCalledTimes(1);
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(NativeAlert.alert).not.toHaveBeenCalled();
+  });
+
+  it("does not execute the destructive action when Web confirmation is cancelled", () => {
+    Object.defineProperty(Platform, "OS", { value: "web", configurable: true });
+    const onCancel = jest.fn();
+    const onRemove = jest.fn();
+    window.confirm = jest.fn(() => false);
+
+    Alert.alert("Remover", "Confirma?", [
+      { text: "Cancelar", style: "cancel", onPress: onCancel },
+      { text: "Remover", style: "destructive", onPress: onRemove },
+    ]);
+
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(onRemove).not.toHaveBeenCalled();
   });
 });

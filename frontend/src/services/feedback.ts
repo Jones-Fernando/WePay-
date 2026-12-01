@@ -1,4 +1,4 @@
-import { Alert as NativeAlert, type AlertButton } from "react-native";
+import { Alert as NativeAlert, Platform, type AlertButton } from "react-native";
 
 export type FeedbackType = "success" | "error" | "warning" | "info";
 
@@ -58,6 +58,20 @@ export const Alert = {
     buttons?: AlertButton[],
   ): void {
     if (needsConfirmation(buttons)) {
+      if (Platform.OS === "web" && typeof window !== "undefined") {
+        const confirmed = window.confirm(
+          [title, message].filter(Boolean).join("\n\n"),
+        );
+        if (confirmed) {
+          const confirmationButton = [...(buttons ?? [])]
+            .reverse()
+            .find((button) => button.style !== "cancel");
+          confirmationButton?.onPress?.();
+        } else {
+          buttons?.find((button) => button.style === "cancel")?.onPress?.();
+        }
+        return;
+      }
       NativeAlert.alert(title, message, buttons);
       return;
     }
