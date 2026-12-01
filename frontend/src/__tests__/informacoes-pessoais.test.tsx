@@ -113,6 +113,33 @@ describe("Informações pessoais", () => {
     }
   });
 
+  it("initializes after session restoration and preserves unsaved edits", async () => {
+    const currentRoot = createRoot({ textComponentTypes: ["Text"] });
+    root = currentRoot;
+    const session = jest.mocked(useUsuario)();
+
+    jest.mocked(useUsuario).mockReturnValue({
+      ...session, usuario: null, carregando: true,
+    });
+    await act(async () => currentRoot.render(<InformacoesPessoaisScreen />));
+    expect(currentRoot.container.queryAll((node) => node.type === "TextInput")).toHaveLength(0);
+
+    jest.mocked(useUsuario).mockReturnValue(session);
+    await act(async () => currentRoot.render(<InformacoesPessoaisScreen />));
+    expect(findInput(currentRoot, "Digite seu nome").props.value).toBe(usuario.nome);
+    expect(findInput(currentRoot, "seu@email.com").props.value).toBe(usuario.email);
+    expect(findInput(currentRoot, "Digite sua chave Pix").props.value).toBe(usuario.pixChave);
+
+    await act(async () => {
+      findInput(currentRoot, "Digite seu nome").props.onChangeText("Nome em edição");
+    });
+    jest.mocked(useUsuario).mockReturnValue({
+      ...session, usuario: { ...usuario, nome: "Nome sincronizado" },
+    });
+    await act(async () => currentRoot.render(<InformacoesPessoaisScreen />));
+    expect(findInput(currentRoot, "Digite seu nome").props.value).toBe("Nome em edição");
+  });
+
   it("groups profile options by category and opens personal information", async () => {
     const currentRoot = createRoot({ textComponentTypes: ["Text"] });
     root = currentRoot;

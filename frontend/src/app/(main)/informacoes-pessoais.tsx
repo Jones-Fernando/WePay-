@@ -19,12 +19,24 @@ import { authApi } from "@/services/api";
 import { Alert } from "@/services/feedback";
 
 export default function InformacoesPessoaisScreen() {
+  const { usuario } = useUsuario();
+
+  if (!usuario) return null;
+
+  return <FormularioInformacoesPessoais key={usuario.id} usuario={usuario} />;
+}
+
+function FormularioInformacoesPessoais({
+  usuario,
+}: {
+  usuario: NonNullable<ReturnType<typeof useUsuario>["usuario"]>;
+}) {
   const Cores = useAppTheme();
   const styles = createStyles(Cores);
-  const { usuario, atualizarPerfil } = useUsuario();
-  const [nome, setNome] = useState(usuario?.nome ?? "");
-  const [email, setEmail] = useState(usuario?.email ?? "");
-  const [chavePix, setChavePix] = useState(usuario?.pixChave ?? "");
+  const { atualizarPerfil } = useUsuario();
+  const [nome, setNome] = useState(usuario.nome);
+  const [email, setEmail] = useState(usuario.email);
+  const [chavePix, setChavePix] = useState(usuario.pixChave ?? "");
   const [salvando, setSalvando] = useState(false);
   const { focusedField, focusHandlers } = useFieldFocus();
 
@@ -66,7 +78,7 @@ export default function InformacoesPessoaisScreen() {
       await authApi.atualizarPerfil({
         nome: nomeLimpo,
         email: emailLimpo,
-        telefone: usuario?.telefone ?? "",
+        telefone: usuario.telefone ?? "",
         pix_chave: chavePixLimpa || null,
       });
       atualizarPerfil({
