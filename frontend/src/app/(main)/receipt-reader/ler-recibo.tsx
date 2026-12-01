@@ -66,7 +66,8 @@ export default function LerRecibo() {
 
     setAnalisando(true);
     try {
-      const dados = await lerReciboComIa(imagem);
+      const tipoCategoria = params.origem === "grupo" ? "grupo" : "pessoal";
+      const dados = await lerReciboComIa(imagem, tipoCategoria);
       showFeedback(
         "success",
         "Recibo lido",

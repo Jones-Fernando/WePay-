@@ -26,7 +26,11 @@ import {
   parseCurrencyInput,
   parseDateInputToIso,
 } from "@/utils/financeInput";
-import { CATEGORIAS_RECIBO as CATEGORIAS } from "@/constants/financeCategories";
+import {
+  CATEGORIAS_GRUPO,
+  CATEGORIAS_PESSOAIS,
+  CATEGORIAS_RECIBO,
+} from "@/constants/financeCategories";
 import { useCategoriasFinanceiras } from "@/hooks/useCategoriasFinanceiras";
 import { useFieldFocus } from "@/hooks/useFieldFocus";
 
@@ -34,7 +38,6 @@ export default function ConfirmarRecibo() {
   const Cores = useAppTheme();
   const styles = createStyles(Cores);
   const esquema = useAppThemeScheme();
-  const { categorias, erro: erroCategorias } = useCategoriasFinanceiras("pessoal", CATEGORIAS);
   const params = useLocalSearchParams<{
     descricao: string;
     valor: string;
@@ -46,13 +49,31 @@ export default function ConfirmarRecibo() {
     grupoNome?: string;
     despesaId?: string;
   }>();
+  const tipoCategoria = params.origem === "grupo" ? "grupo" : "pessoal";
+  const categoriasPadrao = tipoCategoria === "grupo"
+    ? CATEGORIAS_GRUPO
+    : CATEGORIAS_PESSOAIS;
+  const { categorias, erro: erroCategorias } = useCategoriasFinanceiras(
+    tipoCategoria,
+    categoriasPadrao,
+  );
 
   const [descricao, setDescricao] = useState(params.descricao ?? "");
   const [valor, setValor] = useState(params.valor ?? "");
   const [data, setData] = useState(params.data ?? "");
-  const [categoria, setCategoria] = useState(params.categoria ?? "Alimentação");
+  const categoriaInicial = CATEGORIAS_RECIBO[tipoCategoria].find(
+    ({ nome }) => nome === params.categoria,
+  )?.nome ?? "Outros";
+  const [categoria, setCategoria] = useState<string>(categoriaInicial);
   const [salvando, setSalvando] = useState(false);
   const { focusedField, focusHandlers } = useFieldFocus();
+  const categoriaSugerida = CATEGORIAS_RECIBO[tipoCategoria].find(
+    ({ nome }) => nome === categoria,
+  );
+  const categoriasVisiveis = categoriaSugerida
+    && !categorias.some(({ nome }) => nome === categoria)
+    ? [...categorias, categoriaSugerida]
+    : categorias;
 
   async function salvarDespesa() {
     const descricaoLimpa = descricao.trim();
@@ -224,7 +245,7 @@ export default function ConfirmarRecibo() {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.categorias}
             >
-              {categorias.map((item) => {
+              {categoriasVisiveis.map((item) => {
                 const selecionada = categoria === item.nome;
                 return (
                   <TouchableOpacity

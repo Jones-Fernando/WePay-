@@ -13,15 +13,35 @@ from services.gemini_service import normalizar_recibo
 
 
 def test_normalizar_recibo_mantem_categoria_adicionada():
-    recibo = normalizar_recibo({"categoria_sugerida": "Mercado"})
+    recibo = normalizar_recibo(
+        {"categoria_sugerida": "Mercado"},
+        tipo_categoria="grupo",
+    )
 
     assert recibo["categoria_sugerida"] == "Mercado"
+
+
+def test_normalizar_recibo_usa_outros_para_categoria_fora_do_catalogo():
+    recibo = normalizar_recibo({"categoria_sugerida": "Mercado"})
+
+    assert recibo["categoria_sugerida"] == "Outros"
 
 
 def test_normalizar_recibo_usa_outros_para_categoria_desconhecida():
     recibo = normalizar_recibo({"categoria_sugerida": "Categoria desconhecida"})
 
     assert recibo["categoria_sugerida"] == "Outros"
+
+
+def test_normalizar_recibo_preserva_categoria_compartilhada():
+    recibo = normalizar_recibo({"categoria_sugerida": "Assinatura"})
+
+    assert recibo["categoria_sugerida"] == "Assinatura"
+
+
+def test_normalizar_recibo_rejeita_tipo_de_categoria_invalido():
+    with pytest.raises(ValueError, match="pessoal ou grupo"):
+        normalizar_recibo({}, tipo_categoria="conta")
 
 
 def test_normalizar_recibo_converte_valores_validos():
@@ -31,7 +51,8 @@ def test_normalizar_recibo_converte_valores_validos():
             "data": "2026-11-08",
             "valor_total": "R$ 1.234,56",
             "categoria_sugerida": "Mercado",
-        }
+        },
+        tipo_categoria="grupo",
     )
 
     assert resultado == {
@@ -102,7 +123,11 @@ def test_ler_recibo_envia_imagem_e_normaliza_resposta(monkeypatch):
     monkeypatch.setattr(Config, "GEMINI_MODEL", "test-model")
     monkeypatch.setattr("services.gemini_service.genai.Client", FakeClient)
 
-    resultado = ler_recibo(b"image-bytes", "image/jpeg")
+    resultado = ler_recibo(
+        b"image-bytes",
+        "image/jpeg",
+        tipo_categoria="grupo",
+    )
 
     assert resultado == {
         "estabelecimento": "Padaria",
@@ -117,6 +142,8 @@ def test_ler_recibo_envia_imagem_e_normaliza_resposta(monkeypatch):
     assert requisicao["model"] == "test-model"
     assert requisicao["contents"][0].inline_data.data == b"image-bytes"
     assert requisicao["contents"][0].inline_data.mime_type == "image/jpeg"
+    assert "Mercado" in requisicao["contents"][1]
+    assert "Pets" not in requisicao["contents"][1]
     assert requisicao["config"].response_mime_type == "application/json"
     assert requisicao["config"].temperature == 0
 

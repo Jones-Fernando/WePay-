@@ -85,9 +85,22 @@ def ler(current_user_id):
             status=400,
         )
 
+    tipo_categoria = request.form.get("tipo_categoria", "pessoal")
+    if tipo_categoria not in {"pessoal", "grupo"}:
+        return ResponseUtils.erro(
+            "O tipo de categoria deve ser pessoal ou grupo.",
+            status=400,
+        )
+
     try:
         dados = normalizar_recibo(
-            ler_recibo(imagem, arquivo.mimetype, current_user_id)
+            ler_recibo(
+                imagem,
+                arquivo.mimetype,
+                current_user_id,
+                tipo_categoria,
+            ),
+            tipo_categoria,
         )
 
         return ResponseUtils.sucesso(

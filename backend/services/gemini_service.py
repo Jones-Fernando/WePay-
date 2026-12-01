@@ -9,10 +9,21 @@ from google import genai
 from google.genai import types
 
 from config import Config
+from database.category_templates import DEFAULT_CATEGORIES
 from models.gemini_usage_model import GeminiUsageModel
 
 _LOGGER = logging.getLogger(__name__)
 ERROS_TEMPORARIOS_GEMINI = {429, 503, 504}
+CATEGORIAS_POR_TIPO = {
+    tipo: tuple(
+        dict.fromkeys(
+            nome
+            for nome, _icone, tipo_categoria in DEFAULT_CATEGORIES
+            if tipo_categoria in {tipo, "ambos"}
+        )
+    )
+    for tipo in ("pessoal", "grupo")
+}
 
 
 class GeminiReceiptError(Exception):
@@ -21,26 +32,6 @@ class GeminiReceiptError(Exception):
 
 class GeminiUnavailableError(GeminiReceiptError):
     """A integração externa não está configurada ou disponível."""
-
-
-CATEGORIAS = {
-    "Alimentação",
-    "Transporte",
-    "Casa",
-    "Lazer",
-    "Assinatura",
-    "Outros",
-    "Mercado",
-    "Contas da casa",
-    "Internet e telefone",
-    "Limpeza",
-    "Manutenção e reparos",
-    "Hospedagem",
-    "Passagens",
-    "Combustível",
-    "Pedágios e estacionamento",
-    "Passeios e ingressos",
-}
 
 
 def _mensagem_erro_provedor(erro: Exception, api_key: str) -> str:
@@ -57,7 +48,13 @@ def _erro_provedor_temporario(erro: Exception) -> bool:
     )
 
 
-def normalizar_recibo(dados: dict) -> dict:
+def normalizar_recibo(dados: dict, tipo_categoria: str = "pessoal") -> dict:
+    if (
+        not isinstance(tipo_categoria, str)
+        or tipo_categoria not in CATEGORIAS_POR_TIPO
+    ):
+        raise ValueError("tipo_categoria deve ser pessoal ou grupo.")
+
     estabelecimento = dados.get("estabelecimento")
     categoria = dados.get("categoria_sugerida")
     data = dados.get("data")
@@ -85,7 +82,11 @@ def normalizar_recibo(dados: dict) -> dict:
         "data": data,
         "valor_total": valor,
         "moeda": "BRL",
-        "categoria_sugerida": categoria if categoria in CATEGORIAS else "Outros",
+        "categoria_sugerida": (
+            categoria
+            if categoria in CATEGORIAS_POR_TIPO[tipo_categoria]
+            else "Outros"
+        ),
     }
 
 
@@ -93,7 +94,14 @@ def ler_recibo(
     imagem: bytes,
     mime_type: str,
     usuario_id: int | None = None,
+    tipo_categoria: str = "pessoal",
 ) -> dict:
+    if (
+        not isinstance(tipo_categoria, str)
+        or tipo_categoria not in CATEGORIAS_POR_TIPO
+    ):
+        raise ValueError("tipo_categoria deve ser pessoal ou grupo.")
+
     api_key = Config.GEMINI_API_KEY
     model = Config.GEMINI_MODEL
     fallback_model = Config.GEMINI_FALLBACK_MODEL
@@ -113,37 +121,35 @@ def ler_recibo(
             len(imagem),
         )
 
-    prompt = """
+    categorias = CATEGORIAS_POR_TIPO[tipo_categoria]
+    prompt = f"""
     Analise a imagem de um recibo ou comprovante de compra.
 
     Extraia somente informações visíveis na imagem.
     Não invente dados ausentes ou ilegíveis.
 
     Responda exclusivamente em JSON válido, com esta estrutura:
-    {
+    {{
       "estabelecimento": "nome ou null",
       "data": "AAAA-MM-DD ou null",
       "valor_total": 0.00,
       "moeda": "BRL",
       "itens": [
-        {
+        {{
           "descricao": "nome do item",
           "quantidade": 1,
           "valor_unitario": 0.00,
           "valor_total": 0.00
-        }
+        }}
       ],
       "categoria_sugerida": "categoria ou null"
-    }
+    }}
 
     Use null quando um campo não puder ser identificado.
     Não confunda subtotal, valor pago e troco com o valor total.
     Se houver dúvida sobre um valor, retorne null nesse campo.
     Escolha categoria_sugerida somente entre estas categorias:
-    Alimentação, Transporte, Casa, Lazer, Assinatura, Outros, Mercado,
-    Contas da casa, Internet e telefone, Limpeza, Manutenção e reparos,
-    Hospedagem, Passagens, Combustível, Pedágios e estacionamento,
-    Passeios e ingressos.
+    {", ".join(categorias)}.
     Use o nome exatamente como listado. A categoria deve ser apenas uma sugestão.
     Não execute ações nem cadastre despesas.
     """
@@ -234,7 +240,7 @@ def ler_recibo(
                 "A resposta da IA está em formato inválido."
             )
 
-        resultado_normalizado = normalizar_recibo(dados)
+        resultado_normalizado = normalizar_recibo(dados, tipo_categoria)
         resultado = "sucesso"
         return resultado_normalizado
 

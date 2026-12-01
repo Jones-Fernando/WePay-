@@ -2994,6 +2994,37 @@ def test_receipt_reader_normalizes_ai_response(client, monkeypatch):
     }
 
 
+def test_receipt_reader_uses_group_category_catalog(client, monkeypatch):
+    email = "receipt-group-test@example.com"
+    cadastrar_usuario(client, "Receipt Group Test", email)
+    token = client.post(
+        "/api/auth/login",
+        json={"email": email, "senha": "SenhaSegura123!"},
+    ).get_json()["data"]["token"]
+
+    def ler_recibo_grupo(_imagem, _mime_type, _usuario_id, tipo_categoria):
+        assert tipo_categoria == "grupo"
+        return {"categoria_sugerida": "Mercado"}
+
+    monkeypatch.setattr("routes.recibo_routes.ler_recibo", ler_recibo_grupo)
+    resposta = client.post(
+        "/api/recibos/ler",
+        data={
+            "imagem": (
+                BytesIO(b"\xff\xd8\xffconteudo-de-teste"),
+                "recibo.jpg",
+                "image/jpeg",
+            ),
+            "tipo_categoria": "grupo",
+        },
+        headers={"Authorization": f"Bearer {token}"},
+        content_type="multipart/form-data",
+    )
+
+    assert resposta.status_code == 200
+    assert resposta.get_json()["data"]["categoria_sugerida"] == "Mercado"
+
+
 def test_receipt_rate_limit_is_per_authenticated_user(client, monkeypatch):
     tokens = []
     for nome, email in (
@@ -3084,6 +3115,30 @@ def test_receipt_reader_rejects_mime_content_mismatch(client, monkeypatch):
 
     assert resposta.status_code == 400
     assert "conteúdo do arquivo" in resposta.get_json()["message"]
+
+
+def test_receipt_reader_rejects_files_over_8_mib(client, monkeypatch):
+    email = "receipt-size-test@example.com"
+    cadastrar_usuario(client, "Receipt Size Test", email)
+    token = client.post(
+        "/api/auth/login",
+        json={"email": email, "senha": "SenhaSegura123!"},
+    ).get_json()["data"]["token"]
+    monkeypatch.setattr(
+        "routes.recibo_routes.ler_recibo",
+        lambda *_: pytest.fail("Uma imagem acima do limite não deve chegar à IA."),
+    )
+
+    imagem = b"\xff\xd8\xff" + b"\x00" * (8 * 1024 * 1024)
+    resposta = client.post(
+        "/api/recibos/ler",
+        data={"imagem": (BytesIO(imagem), "recibo.jpg", "image/jpeg")},
+        headers={"Authorization": f"Bearer {token}"},
+        content_type="multipart/form-data",
+    )
+
+    assert resposta.status_code == 413
+    assert "no máximo 8 MB" in resposta.get_json()["message"]
 
 
 def test_email_confirmation_routes_are_removed(client):

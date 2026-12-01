@@ -70,6 +70,14 @@ describe("finance category options", () => {
   it("keeps the existing category sets for each workflow", () => {
     expect(CATEGORIAS_GRUPO.map(({ nome }) => nome)).toContain("Mercado");
     expect(CATEGORIAS_PESSOAIS.map(({ nome }) => nome)).toContain("Pets");
-    expect(CATEGORIAS_RECIBO.map(({ nome }) => nome)).not.toContain("Pets");
+    expect(CATEGORIAS_RECIBO.pessoal.map(({ nome }) => nome)).toContain("Pets");
+    expect(CATEGORIAS_RECIBO.grupo.map(({ nome }) => nome)).not.toContain("Pets");
+  });
+
+  it("uses the default catalog for each receipt destination", () => {
+    expect(CATEGORIAS_RECIBO.pessoal).toEqual(CATEGORIAS_PESSOAIS);
+    expect(CATEGORIAS_RECIBO.grupo).toEqual(CATEGORIAS_GRUPO);
+    expect(CATEGORIAS_RECIBO.grupo.map(({ nome }) => nome)).toContain("Mercado");
+    expect(CATEGORIAS_RECIBO.pessoal.map(({ nome }) => nome)).toContain("Assinatura");
   });
 });

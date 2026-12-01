@@ -44,6 +44,7 @@ export const CATEGORIAS_PESSOAIS = [
   { nome: "Saúde", icone: "💊" },
   { nome: "Educação", icone: "📚" },
   { nome: "Lazer", icone: "🎮" },
+  { nome: "Assinatura", icone: "🎬" },
   { nome: "Assinaturas", icone: "🎬" },
   { nome: "Compras", icone: "🛍️" },
   { nome: "Pets", icone: "🐾" },
@@ -52,18 +53,10 @@ export const CATEGORIAS_PESSOAIS = [
   { nome: "Outros", icone: "📦" },
 ] as const;
 
-const CATEGORIAS_RECIBO_NOMES = new Set([
-  "Alimentação",
-  "Transporte",
-  "Casa",
-  "Lazer",
-  "Assinatura",
-  "Outros",
-]);
-
-export const CATEGORIAS_RECIBO = CATEGORIAS_PESSOAIS.filter(({ nome }) =>
-  CATEGORIAS_RECIBO_NOMES.has(nome)
-);
+export const CATEGORIAS_RECIBO = {
+  pessoal: CATEGORIAS_PESSOAIS,
+  grupo: CATEGORIAS_GRUPO,
+} as const;
 
 export function mesclarCategorias(
   padrao: readonly CategoriaOpcao[],

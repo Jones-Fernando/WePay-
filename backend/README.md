@@ -635,7 +635,17 @@ Para encerrar o MySQL de teste e remover também seu volume de dados: `docker co
 O leitor de recibos aceita JPEG, PNG e WEBP, com arquivo de até 8 MiB. O corpo
 multipart da requisição é limitado a 9 MiB; configure proxies e gateways para
 aceitarem pelo menos esse tamanho. A assinatura do arquivo é comparada ao MIME
-declarado antes de enviar a imagem ao Gemini.
+declarado antes de enviar a imagem ao Gemini. No navegador, arquivos maiores
+que 8 MiB são redimensionados e compactados como JPEG antes do envio; no Android
+e iOS, o app preserva o arquivo selecionado e informa quando ele excede o limite.
+O multipart usa o `File` do Expo Image Picker na Web e o descritor nativo no
+Android/iOS. Não defina manualmente `Content-Type`: o cliente HTTP precisa gerar
+o boundary multipart.
+
+As sugestões automáticas usam o catálogo padrão do fluxo informado pelo app
+(pessoal ou grupo). A tela de confirmação mantém a edição manual e carrega o
+catálogo correspondente ao destino; categorias fora dele são normalizadas para
+“Outros”.
 
 ## Limites e métricas do Gemini
 
@@ -653,13 +663,17 @@ diárias de um modelo, emite um alerta de nível WARNING uma vez por modelo/dia.
 Consulte os totais globais com `flask --app app gemini-usage --days 7`.
 Esses dados medem volume, não custo financeiro real; para alertas monetários,
 configure também orçamentos e alertas de faturamento no Google Cloud.
-Configure `GEMINI_MODEL` para o modelo principal e
-`GEMINI_FALLBACK_MODEL` para a contingência. Em caso de HTTP 429, 503, 504 ou
+Configure `GEMINI_API_KEY` como segredo no ambiente de execução, além de
+`GEMINI_MODEL` para o modelo principal e `GEMINI_FALLBACK_MODEL` para a
+contingência. Na verificação de 29/11/2026, a documentação oficial lista
+`gemini-3.8-flash` e `gemini-3.6-flash` como modelos estáveis com entrada de
+imagem ([modelos Gemini](https://ai.google.dev/gemini-api/docs/models)).
+Confirme novamente os modelos e a disponibilidade para sua chave antes de
+alterar esses valores. Em caso de HTTP 429, 503, 504 ou
 timeout de rede, o backend tenta uma vez o modelo de contingência, que deve ser
 diferente e estar disponível para a chave configurada; cada tentativa tem
 timeout de 25 segundos para respeitar o limite de espera do app. Os valores de exemplo usam
-`gemini-3.8-flash` e `gemini-3.6-flash`; confirme a disponibilidade e os limites
-de ambos no projeto Google AI Studio. Os logs registram código e mensagem
+`gemini-3.8-flash` e `gemini-3.6-flash`. Os logs registram código e mensagem
 resumida do provedor, sem registrar a chave nem o conteúdo da imagem.
 
 ## Notificações push
