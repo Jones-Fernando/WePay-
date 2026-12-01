@@ -1283,6 +1283,51 @@ def test_personal_expense_month_uses_expense_date_and_exposes_utc_timestamp(clie
         assert summary.get_json()["data"]["total_despesas"] == 13.20
 
 
+def test_personal_expense_category_summary_matches_month_without_filtering_history(client):
+    email = "expense-month-categories@example.com"
+    cadastrar_usuario(client, "Expense Categories", email)
+    token = client.post(
+        "/api/auth/login", json={"email": email, "senha": "SenhaSegura123!"}
+    ).get_json()["data"]["token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    for expense_date, amount, category, kind in (
+        ("2024-02-28", 13.20, "Alimentação", "despesa"),
+        ("2023-12-01", 9.00, "Casa", "despesa"),
+        ("2024-12-01", 7.50, "Transporte", "despesa"),
+        ("2024-12-31", 2.50, "Transporte", "despesa"),
+        ("2024-12-20", 1.25, None, "despesa"),
+        ("2024-12-20", 0.75, "Outros", "despesa"),
+        ("2024-12-20", 20.00, "Renda", "receita"),
+    ):
+        response = client.post(
+            "/api/despesas-pessoais", headers=headers,
+            json={"descricao": "QA", "valor": amount, "categoria": category,
+                  "tipo": kind, "data_despesa": expense_date},
+        )
+        assert response.status_code == 201
+
+    def summary(year, month):
+        response = client.get(
+            f"/api/despesas-pessoais/total-mes?ano={year}&mes={month}", headers=headers
+        )
+        assert response.status_code == 200
+        return response.get_json()["data"]
+
+    current = summary(2024, 12)
+    assert current["categorias"] == [
+        {"categoria": "Outros", "valor": 2.0},
+        {"categoria": "Transporte", "valor": 10.0},
+    ]
+    assert current["total_despesas"] == sum(row["valor"] for row in current["categorias"])
+    assert current["total_receitas"] == 20.0
+    assert summary(2024, 2)["categorias"] == [{"categoria": "Alimentação", "valor": 13.2}]
+    assert summary(2023, 12)["categorias"] == [{"categoria": "Casa", "valor": 9.0}]
+    empty = summary(2024, 11)
+    assert empty["total_despesas"] == 0 and empty["categorias"] == []
+    history = client.get("/api/despesas-pessoais?tipo=despesa", headers=headers).get_json()
+    assert history["paginacao"]["total"] == 6
+
+
 def test_group_cover_icon_preferences_are_user_scoped_and_validated(client):
     emails = ("cover-icons-owner@example.com", "cover-icons-other@example.com")
     tokens = []

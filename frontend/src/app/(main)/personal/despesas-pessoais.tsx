@@ -138,7 +138,7 @@ export default function DespesasPessoais() {
       if (!requestGate.current.isCurrent(generation)) return;
       setDespesas(listagem.data);
       setPaginacao(listagem.paginacao);
-      setCategoriasResumo(listagem.paginacao.categorias);
+      setCategoriasResumo(resumo.data.categorias ?? []);
       setMesResumo(periodo.label);
 
       setTotalMes(

@@ -208,17 +208,30 @@ class DespesaPessoalModel:
             cursor = cursor_for(conn)
             try:
                 cursor.execute(
-                    """
-                    SELECT
-                        COALESCE(SUM(CASE WHEN tipo = 'despesa' THEN valor ELSE 0 END), 0) AS despesas,
-                        COALESCE(SUM(CASE WHEN tipo = 'receita' THEN valor ELSE 0 END), 0) AS receitas
-                    FROM despesas_pessoais
-                    WHERE usuario_id = ? AND data_despesa BETWEEN ? AND ?
+                    f"""
+                    SELECT dp.tipo, COALESCE({_CATEGORIA_RESOLVIDA}, 'Outros') AS categoria,
+                           SUM(dp.valor) AS valor
+                    FROM despesas_pessoais dp
+                    LEFT JOIN categorias c ON c.id = dp.categoria_id
+                    WHERE dp.usuario_id = ? AND dp.data_despesa BETWEEN ? AND ?
+                    GROUP BY dp.tipo, COALESCE({_CATEGORIA_RESOLVIDA}, 'Outros')
+                    ORDER BY categoria
                     """,
                     (usuario_id, data_inicio, data_fim),
                 )
-                row = fetch_one(cursor) or {"despesas": 0, "receitas": 0}
-                row["saldo"] = row["receitas"] - row["despesas"]
-                return row
+                despesas = []
+                total_despesas = total_receitas = 0
+                for row in fetch_all(cursor):
+                    if row["tipo"] == "despesa":
+                        despesas.append({"categoria": row["categoria"], "valor": row["valor"]})
+                        total_despesas += row["valor"]
+                    else:
+                        total_receitas += row["valor"]
+                return {
+                    "despesas": total_despesas,
+                    "receitas": total_receitas,
+                    "saldo": total_receitas - total_despesas,
+                    "categorias": despesas,
+                }
             finally:
                 cursor.close()

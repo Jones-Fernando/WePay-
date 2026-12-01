@@ -67,6 +67,7 @@ export interface DespesaPessoal {
 }
 
 export interface ResumoPessoal {
+  categorias?: { categoria: string; valor: number }[];
   total_despesas: number;
   total_receitas: number;
   saldo: number;
