@@ -47,6 +47,7 @@
     "typescript": "~6.0.3"
   },
   "overrides": {
+    "cross-spawn@^7": "7.1.2",
     "@expo/cli": {
       "glob": "^14.0.4"
     },
