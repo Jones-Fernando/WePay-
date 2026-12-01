@@ -2,6 +2,7 @@ import {
   formatDateForInput,
   formatDateForDisplay,
   formatDateTimeForDisplay,
+  getLocalExpenseMonth,
   formatCurrencyInput,
   normalizeDateInput,
   parseCurrencyInput,
@@ -117,5 +118,27 @@ describe("date input helpers", () => {
         invalidValue: "",
       }),
     ).toBe(expected);
+  });
+
+  it("converts legacy UTC registration timestamps like explicit UTC timestamps", () => {
+    const options = { yearFormat: "2-digit" as const, separator: " " };
+    const explicit = formatDateTimeForDisplay("2026-12-01T12:21:00Z", options);
+    expect(formatDateTimeForDisplay("2026-12-01 12:21:00", {
+      ...options,
+      assumeUtc: true,
+    })).toBe(explicit);
+    if (Intl.DateTimeFormat().resolvedOptions().timeZone === "America/Sao_Paulo") {
+      expect(explicit).toBe("01/12/26 09:21");
+    }
+  });
+
+  it("keeps the monthly filter and label in the same local calendar month", () => {
+    const now = new Date(2026, 10, 30, 23, 30);
+    expect(getLocalExpenseMonth(now)).toEqual({
+      year: 2026, month: 11, label: "novembro",
+    });
+    if (Intl.DateTimeFormat().resolvedOptions().timeZone === "America/Sao_Paulo") {
+      expect(now.toISOString()).toBe("2026-12-01T02:30:00.000Z");
+    }
   });
 });

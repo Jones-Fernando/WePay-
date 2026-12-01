@@ -27,8 +27,9 @@ class DespesaPessoalModel:
             try:
                 cursor.execute(
                     "INSERT INTO despesas_pessoais "
-                    "(usuario_id, descricao, valor, categoria, categoria_id, tipo, data_despesa) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    "(usuario_id, descricao, valor, categoria, categoria_id, tipo, data_despesa, "
+                    "criado_em, atualizado_em) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())",
                     (
                         usuario_id,
                         descricao,
@@ -110,8 +111,8 @@ class DespesaPessoalModel:
                            {_CATEGORIA_RESOLVIDA} AS categoria,
                            dp.categoria_id, dp.tipo,
                            CAST(dp.data_despesa AS CHAR) AS data_despesa,
-                           CAST(dp.criado_em AS CHAR) AS criado_em,
-                           CAST(dp.atualizado_em AS CHAR) AS atualizado_em
+                           CONCAT(REPLACE(CAST(dp.criado_em AS CHAR), ' ', 'T'), 'Z') AS criado_em,
+                           CONCAT(REPLACE(CAST(dp.atualizado_em AS CHAR), ' ', 'T'), 'Z') AS atualizado_em
                     FROM despesas_pessoais dp
                     LEFT JOIN categorias c ON c.id = dp.categoria_id
                     WHERE dp.usuario_id = ?
@@ -148,7 +149,8 @@ class DespesaPessoalModel:
                     SELECT dp.id, dp.usuario_id, dp.descricao, dp.valor,
                            {_CATEGORIA_RESOLVIDA} AS categoria,
                            dp.categoria_id, dp.tipo, dp.data_despesa,
-                           dp.criado_em, dp.atualizado_em
+                           CONCAT(REPLACE(CAST(dp.criado_em AS CHAR), ' ', 'T'), 'Z') AS criado_em,
+                           CONCAT(REPLACE(CAST(dp.atualizado_em AS CHAR), ' ', 'T'), 'Z') AS atualizado_em
                     FROM despesas_pessoais dp
                     LEFT JOIN categorias c ON c.id = dp.categoria_id
                     WHERE dp.id = ?
@@ -175,7 +177,7 @@ class DespesaPessoalModel:
                 cursor.execute(
                     "UPDATE despesas_pessoais SET descricao = ?, valor = ?, categoria = ?, "
                     "categoria_id = ?, tipo = ?, data_despesa = ?, "
-                    "atualizado_em = CURRENT_TIMESTAMP WHERE id = ?",
+                    "atualizado_em = UTC_TIMESTAMP() WHERE id = ?",
                     (
                         descricao,
                         valor,

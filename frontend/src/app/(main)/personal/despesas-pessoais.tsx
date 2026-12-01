@@ -23,7 +23,11 @@ import {
   DespesaPessoal,
 } from "@/services/api";
 import type { PaginacaoLista } from "@/types/api";
-import { formatDateTimeForDisplay } from "@/utils/financeInput";
+import {
+  formatDateForDisplay,
+  formatDateTimeForDisplay,
+  getLocalExpenseMonth,
+} from "@/utils/financeInput";
 import { formatCurrencyBRL } from "@/utils/financeFormat";
 import { CATEGORIAS_PESSOAIS } from "@/constants/financeCategories";
 import { useCategoriasFinanceiras } from "@/hooks/useCategoriasFinanceiras";
@@ -84,12 +88,6 @@ function iconeCategoria(
     : "📦";
 }
 
-function obterMesAtual() {
-  return new Date().toLocaleDateString("pt-BR", {
-    month: "long",
-  });
-}
-
 export default function DespesasPessoais() {
   const CORES = useAppTheme();
   const styles = createStyles(CORES);
@@ -105,6 +103,7 @@ export default function DespesasPessoais() {
   const [erroCarregamento, setErroCarregamento] = useState<string | null>(null);
   const [erroCarregamentoMais, setErroCarregamentoMais] = useState<string | null>(null);
   const [totalMes, setTotalMes] = useState(0);
+  const [mesResumo, setMesResumo] = useState(() => getLocalExpenseMonth().label);
   const [paginacao, setPaginacao] = useState<PaginacaoLista | null>(null);
   const [categoriasResumo, setCategoriasResumo] = useState<
     { categoria: string | null; valor: number }[]
@@ -114,6 +113,7 @@ export default function DespesasPessoais() {
 
   // Carrega os dados reais da API
   const carregarDados = useCallback(async (mostrarLoading = true) => {
+    const periodo = getLocalExpenseMonth();
     const generation = requestGate.current.beginFirstPage();
     setCarregandoMais(false);
     setErroCarregamento(null);
@@ -132,13 +132,14 @@ export default function DespesasPessoais() {
           offset: 0,
         }),
 
-        despesasPessoaisApi.totalMes(),
+        despesasPessoaisApi.totalMes(periodo.year, periodo.month),
       ]);
 
       if (!requestGate.current.isCurrent(generation)) return;
       setDespesas(listagem.data);
       setPaginacao(listagem.paginacao);
       setCategoriasResumo(listagem.paginacao.categorias);
+      setMesResumo(periodo.label);
 
       setTotalMes(
         Number(resumo.data.total_despesas ?? 0)
@@ -294,7 +295,7 @@ export default function DespesasPessoais() {
         {/* Resumo financeiro */}
         <View style={styles.cardResumo}>
           <Text style={styles.resumoLabel}>
-            Gasto em {obterMesAtual()}
+            Gasto em {mesResumo} (pela data da despesa)
           </Text>
 
           <Text style={styles.resumoValor}>
@@ -377,6 +378,7 @@ export default function DespesasPessoais() {
                 yearFormat: "2-digit",
                 separator: " ",
                 invalidValue: "",
+                assumeUtc: true,
               });
 
               return (
@@ -411,8 +413,12 @@ export default function DespesasPessoais() {
                       ellipsizeMode="tail"
                     >
                       {despesa.categoria ?? "Outros"}
-                      {registro ? ` · ${registro}` : ""}
+                      {" · "}
+                      {formatDateForDisplay(despesa.data_despesa)}
                     </Text>
+                    {registro ? (
+                      <Text style={styles.despesaInfo}>Registro: {registro}</Text>
+                    ) : null}
                   </View>
 
                   <Text style={styles.despesaValor} numberOfLines={1}>

@@ -1253,6 +1253,36 @@ def test_personal_expense_api_covers_crud_filters_and_monthly_totals(client):
     ).status_code == 403
 
 
+def test_personal_expense_month_uses_expense_date_and_exposes_utc_timestamp(client):
+    email = "expense-month-utc@example.com"
+    cadastrar_usuario(client, "Expense Month", email)
+    token = client.post(
+        "/api/auth/login", json={"email": email, "senha": "SenhaSegura123!"}
+    ).get_json()["data"]["token"]
+    headers = {"Authorization": f"Bearer {token}"}
+    ids = []
+    for expense_date in ("2024-02-28", "2024-12-01"):
+        response = client.post(
+            "/api/despesas-pessoais",
+            headers=headers,
+            json={"descricao": "Recibo", "valor": 13.20, "data_despesa": expense_date},
+        )
+        assert response.status_code == 201
+        ids.append(response.get_json()["data"]["id"])
+
+    response = client.get("/api/despesas-pessoais?tipo=despesa", headers=headers)
+    items = {item["id"]: item for item in response.get_json()["data"]}
+    assert items[ids[0]]["data_despesa"] == "2024-02-28"
+    assert items[ids[0]]["criado_em"].endswith("Z")
+    detail = client.get(f"/api/despesas-pessoais/{ids[0]}", headers=headers)
+    assert detail.get_json()["data"]["criado_em"] == items[ids[0]]["criado_em"]
+    for month in (2, 12):
+        summary = client.get(
+            f"/api/despesas-pessoais/total-mes?ano=2024&mes={month}", headers=headers
+        )
+        assert summary.get_json()["data"]["total_despesas"] == 13.20
+
+
 def test_group_cover_icon_preferences_are_user_scoped_and_validated(client):
     emails = ("cover-icons-owner@example.com", "cover-icons-other@example.com")
     tokens = []

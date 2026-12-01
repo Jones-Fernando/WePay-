@@ -137,12 +137,14 @@ export function formatDateTimeForDisplay(
     yearFormat?: "numeric" | "2-digit";
     separator?: string;
     invalidValue?: string;
+    assumeUtc?: boolean;
   } = {},
 ): string {
   const {
     yearFormat = "numeric",
     separator = " às ",
     invalidValue = value,
+    assumeUtc = false,
   } = options;
   const match = value.trim().match(
     /^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/,
@@ -159,7 +161,7 @@ export function formatDateTimeForDisplay(
     return invalidValue;
   }
 
-  if (!timezone) {
+  if (!timezone && !assumeUtc) {
     const displayedYear = yearFormat === "2-digit"
       ? yearText.slice(-2)
       : yearText;
@@ -169,7 +171,7 @@ export function formatDateTimeForDisplay(
   const timestamp = value.trim()
     .replace(" ", "T")
     .replace(/([+-]\d{2})(\d{2})$/, "$1:$2");
-  const date = new Date(timestamp);
+  const date = new Date(timezone ? timestamp : `${timestamp}Z`);
   if (Number.isNaN(date.getTime())) return invalidValue;
   return new Intl.DateTimeFormat("pt-BR", {
     day: "2-digit",
@@ -179,4 +181,12 @@ export function formatDateTimeForDisplay(
     minute: "2-digit",
     hourCycle: "h23",
   }).format(date).replace(", ", separator);
+}
+
+export function getLocalExpenseMonth(now = new Date()) {
+  return {
+    year: now.getFullYear(),
+    month: now.getMonth() + 1,
+    label: now.toLocaleDateString("pt-BR", { month: "long" }),
+  };
 }
