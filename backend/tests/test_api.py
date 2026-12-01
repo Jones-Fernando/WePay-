@@ -2901,7 +2901,7 @@ def test_password_reset_token_is_single_use(client):
     ).status_code == 200
     assert client.post(
         "/api/auth/redefinir-senha",
-        json={"token": token, "nova_senha": "abcdef"},
+        json={"token": token, "nova_senha": "OutraSenha789!"},
     ).status_code == 400
 
 
