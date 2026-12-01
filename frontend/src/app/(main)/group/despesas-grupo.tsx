@@ -260,7 +260,7 @@ export default function DespesasGrupo() {
   function confirmarExclusaoGrupo() {
     if (excluindoGrupo) return;
     const mensagem =
-      "A exclusão é permanente e remove as despesas, pagamentos, saldos e participantes do grupo.";
+      "A exclusão é permanente e remove as despesas, pagamentos, saldos e participantes do grupo. Grupos com saldos pendentes devem ser quitados antes da exclusão.";
 
     if (Platform.OS === "web") {
       if (typeof window !== "undefined" && window.confirm(mensagem)) {

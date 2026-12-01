@@ -9,6 +9,7 @@ from database.connection import get_connection_context, cursor_for
 from models.grupo_icone_capa_model import GrupoIconeCapaModel
 from models.grupo_model import GrupoModel
 from models.participante_model import ParticipanteModel
+from services.financeiro_service import FinanceiroService
 from utils.response_utils import ResponseUtils
 from utils.validators import (
     MAX_GROUP_DESCRIPTION_LENGTH,
@@ -295,12 +296,42 @@ class GrupoController:
 
     @staticmethod
     def deletar(current_user_id, grupo_id):
-        grupo = GrupoModel.buscar_por_id(grupo_id)
-        if not grupo:
-            return ResponseUtils.erro("Grupo nao encontrado.", status=404)
-        if not _is_admin(grupo_id, current_user_id):
-            return ResponseUtils.erro(
-                "Apenas administradores ativos podem remover o grupo.", status=403
-            )
-        GrupoModel.deletar(grupo_id)
+        # Serialize the cascading deletion with expense and payment writes.
+        with get_connection_context() as conn:
+            try:
+                FinanceiroService.lock_group(conn, grupo_id)
+            except LookupError:
+                return ResponseUtils.erro("Grupo nao encontrado.", status=404)
+            cursor = cursor_for(conn)
+            try:
+                cursor.execute(
+                    "SELECT id FROM participantes WHERE grupo_id = ? "
+                    "AND usuario_id = ? AND papel = 'admin' AND ativo = 1",
+                    (grupo_id, current_user_id),
+                )
+                if not cursor.fetchone():
+                    conn.rollback()
+                    return ResponseUtils.erro(
+                        "Apenas administradores ativos podem remover o grupo.",
+                        status=403,
+                    )
+                cursor.execute(
+                    "SELECT COUNT(*) AS total FROM saldos "
+                    "WHERE grupo_id = ? AND ABS(saldo) > 0.00",
+                    (grupo_id,),
+                )
+                if int(cursor.fetchone()["total"]):
+                    conn.rollback()
+                    return ResponseUtils.erro(
+                        "O grupo possui saldos pendentes. Quite todos os saldos "
+                        "antes de exclui-lo.",
+                        status=409,
+                    )
+                GrupoModel.deletar(grupo_id, conn=conn)
+                conn.commit()
+            except Exception:
+                conn.rollback()
+                raise
+            finally:
+                cursor.close()
         return ResponseUtils.sucesso(mensagem="Grupo removido.")
