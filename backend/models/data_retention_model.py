@@ -16,8 +16,8 @@ RETENTION_RULES = (
     (
         "recuperacao_tokens",
         """
-        expires_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 DAY)
-        AND (usado_em IS NULL OR usado_em < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 DAY))
+        expires_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)
+        AND (usado_em IS NULL OR usado_em < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY))
         """,
     ),
     (
@@ -61,13 +61,13 @@ RETENTION_QUERIES = {
     "recuperacao_tokens": (
         """
         SELECT COUNT(*) AS total FROM recuperacao_tokens
-        WHERE expires_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 DAY)
-          AND (usado_em IS NULL OR usado_em < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 DAY))
+        WHERE expires_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)
+          AND (usado_em IS NULL OR usado_em < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY))
         """,
         """
         DELETE FROM recuperacao_tokens
-        WHERE expires_at < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 DAY)
-          AND (usado_em IS NULL OR usado_em < DATE_SUB(CURRENT_TIMESTAMP, INTERVAL 30 DAY))
+        WHERE expires_at < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY)
+          AND (usado_em IS NULL OR usado_em < DATE_SUB(UTC_TIMESTAMP(), INTERVAL 30 DAY))
         ORDER BY id
         LIMIT ?
         """,

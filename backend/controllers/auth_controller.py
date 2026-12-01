@@ -447,7 +447,7 @@ class AuthController:
                     (current_user_id,),
                 )
                 cursor.execute(
-                    "UPDATE recuperacao_tokens SET usado_em = CURRENT_TIMESTAMP "
+                    "UPDATE recuperacao_tokens SET usado_em = UTC_TIMESTAMP() "
                     "WHERE usuario_id = ? AND usado_em IS NULL",
                     (current_user_id,),
                 )
@@ -487,7 +487,9 @@ class AuthController:
                             mensagem="Se o e-mail estiver cadastrado, voce recebera as instrucoes."
                         )
                     cursor.execute(
-                        "INSERT INTO recuperacao_tokens (usuario_id, token_hash, expires_at) VALUES (?, ?, ?)",
+                        "INSERT INTO recuperacao_tokens "
+                        "(usuario_id, token_hash, expires_at, criado_em) "
+                        "VALUES (?, ?, ?, UTC_TIMESTAMP())",
                         (usuario["id"], token_hash(token), expira_em.replace(tzinfo=None)),
                     )
                     recuperacao_token_id = cursor.lastrowid
@@ -530,7 +532,7 @@ class AuthController:
             try:
                 cursor.execute(
                     "SELECT id, usuario_id FROM recuperacao_tokens "
-                    "WHERE token_hash = ? AND usado_em IS NULL AND expires_at > CURRENT_TIMESTAMP",
+                    "WHERE token_hash = ? AND usado_em IS NULL AND expires_at > UTC_TIMESTAMP()",
                     (token_hash(token),),
                 )
                 recuperacao = fetch_one(cursor)
@@ -546,9 +548,9 @@ class AuthController:
                         "Token invalido, expirado ou ja utilizado.", status=400
                     )
                 cursor.execute(
-                    "UPDATE recuperacao_tokens SET usado_em = CURRENT_TIMESTAMP "
+                    "UPDATE recuperacao_tokens SET usado_em = UTC_TIMESTAMP() "
                     "WHERE id = ? AND usado_em IS NULL "
-                    "AND expires_at > CURRENT_TIMESTAMP",
+                    "AND expires_at > UTC_TIMESTAMP()",
                     (recuperacao["id"],),
                 )
                 if cursor.rowcount != 1:
@@ -565,7 +567,7 @@ class AuthController:
                     (recuperacao["usuario_id"],),
                 )
                 cursor.execute(
-                    "UPDATE recuperacao_tokens SET usado_em = CURRENT_TIMESTAMP "
+                    "UPDATE recuperacao_tokens SET usado_em = UTC_TIMESTAMP() "
                     "WHERE usuario_id = ? AND usado_em IS NULL",
                     (recuperacao["usuario_id"],),
                 )

@@ -9,7 +9,11 @@ from urllib.parse import urlencode
 import httpx
 
 from config import Config
-from services.gmail_email_provider import GmailEmailProvider, PermanentEmailError
+from services.gmail_email_provider import (
+    GmailEmailProvider,
+    PermanentEmailError,
+    RetryableEmailError,
+)
 from models.email_outbox_model import EmailOutboxModel
 
 logger = logging.getLogger(__name__)
@@ -58,12 +62,18 @@ class EmailService:
             )
         if Config.EMAIL_PROVIDER == "gmail":
             # Gmail has no provider idempotency; outbox delivery stays at-least-once.
-            return GmailEmailProvider.enviar(
-                email_destino,
-                assunto,
-                corpo_texto,
-                corpo_html,
-            )
+            try:
+                return GmailEmailProvider.enviar(
+                    email_destino,
+                    assunto,
+                    corpo_texto,
+                    corpo_html,
+                )
+            except RetryableEmailError:
+                if idempotency_key:
+                    raise
+                logger.warning("Gmail temporarily rejected an email request.")
+                return False
 
         if not Config.EMAIL_REMETENTE or not Config.EMAIL_SENHA_APP:
             logger.error("SMTP nao configurado; e-mail para %s nao enviado.", email_destino)

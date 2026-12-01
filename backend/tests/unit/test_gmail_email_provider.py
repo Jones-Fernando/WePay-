@@ -8,7 +8,11 @@ from google.auth.exceptions import RefreshError, TransportError
 
 from services import gmail_email_provider
 from services.email_service import EmailService
-from services.gmail_email_provider import GmailEmailProvider, PermanentEmailError
+from services.gmail_email_provider import (
+    GmailEmailProvider,
+    PermanentEmailError,
+    RetryableEmailError,
+)
 
 _enviar_email = EmailService._enviar_email
 
@@ -215,12 +219,36 @@ def test_gmail_oauth_transport_failure_is_retryable(monkeypatch, caplog):
         _unexpected_api_request,
     )
 
-    assert not GmailEmailProvider.enviar(
-        "recipient@example.com",
-        "Assunto",
-        "Corpo",
-    )
+    with pytest.raises(RetryableEmailError) as error:
+        GmailEmailProvider.enviar(
+            "recipient@example.com",
+            "Assunto",
+            "Corpo",
+        )
+    assert error.value.category == "gmail_oauth_network_error"
     assert "network error" in caplog.text
+
+
+def test_gmail_temporary_oauth_rejection_is_retryable(monkeypatch, caplog):
+    FakeCredentials.refresh_error = RefreshError(
+        "temporarily unavailable",
+        retryable=True,
+    )
+    monkeypatch.setattr(
+        gmail_email_provider.httpx,
+        "post",
+        _unexpected_api_request,
+    )
+
+    with pytest.raises(RetryableEmailError) as error:
+        GmailEmailProvider.enviar(
+            "recipient@example.com",
+            "Assunto",
+            "Corpo",
+        )
+
+    assert error.value.category == "gmail_oauth_temporary_error"
+    assert "temporarily" in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -247,11 +275,13 @@ def test_gmail_transient_api_limits_and_server_errors_are_retryable(
         _api_response(status_code, body),
     )
 
-    assert not GmailEmailProvider.enviar(
-        "recipient@example.com",
-        "Assunto",
-        "Corpo",
-    )
+    with pytest.raises(RetryableEmailError) as error:
+        GmailEmailProvider.enviar(
+            "recipient@example.com",
+            "Assunto",
+            "Corpo",
+        )
+    assert error.value.http_status == status_code
 
 
 @pytest.mark.parametrize(
@@ -349,11 +379,17 @@ def test_gmail_network_failures_are_retryable_and_do_not_log_tokens(
         fail_with_network_error,
     )
 
-    assert not GmailEmailProvider.enviar(
-        "recipient@example.com",
-        "Assunto",
-        "Corpo",
+    with pytest.raises(RetryableEmailError) as failure:
+        GmailEmailProvider.enviar(
+            "recipient@example.com",
+            "Assunto",
+            "Corpo",
+        )
+    expected = (
+        "gmail_http_timeout" if isinstance(error, httpx.TimeoutException)
+        else "gmail_http_network_error"
     )
+    assert failure.value.category == expected
     assert "fake-access-token" not in caplog.text
     assert "fake-refresh-token" not in caplog.text
     assert "fake-client-secret" not in caplog.text

@@ -7,7 +7,11 @@ import pytest
 from app import create_app
 from database.connection import cursor_for, get_connection_context
 from models.email_outbox_model import EmailOutboxModel
-from services.email_outbox_worker import _health_check, processar_proxima
+from services.email_outbox_worker import (
+    SendConfirmationError,
+    _health_check,
+    processar_proxima,
+)
 from utils.email_token_cipher import decrypt_recovery_token
 
 
@@ -36,7 +40,7 @@ def _outbox_row():
             cursor.execute(
                 """
                 SELECT id, recuperacao_token_id, email_destino, token_cifrado,
-                       status, tentativas
+                       status, tentativas, ultimo_erro
                 FROM password_reset_email_outbox
                 ORDER BY id DESC
                 LIMIT 1
@@ -54,7 +58,7 @@ def _outbox_by_id(outbox_id):
             cursor.execute(
                 """
                 SELECT id, recuperacao_token_id, email_destino, token_cifrado,
-                       status, tentativas
+                       status, tentativas, ultimo_erro
                 FROM password_reset_email_outbox
                 WHERE id = ?
                 """,
@@ -76,6 +80,29 @@ def test_recovery_request_persists_encrypted_token_in_outbox(client):
     assert row["email_destino"] == "recovery-outbox@example.com"
     assert token not in row["token_cifrado"]
     assert decrypt_recovery_token(row["token_cifrado"]) == token
+
+
+def test_accepted_email_is_not_requeued_when_confirmation_fails(client, monkeypatch):
+    _criar_solicitacao_recuperacao(client, "confirmation-failure@example.com")
+    sent = []
+    monkeypatch.setattr(
+        "services.email_outbox_worker.EmailService.enviar_recuperacao_senha",
+        lambda *args, **kwargs: sent.append(True) or True,
+    )
+
+    def fail_confirmation(_outbox_id):
+        raise OSError("database write failed")
+
+    monkeypatch.setattr(EmailOutboxModel, "marcar_enviado", fail_confirmation)
+    with pytest.raises(SendConfirmationError):
+        processar_proxima()
+    row = _outbox_row()
+    assert row["status"] == "failed"
+    assert row["token_cifrado"] is None
+    assert row["ultimo_erro"] == "provider_accepted_confirmation_failed"
+    assert EmailOutboxModel.reprocessar_falhos(row["id"]) == 0
+    assert processar_proxima().outcome == "empty"
+    assert sent == [True]
 
 
 def test_new_recovery_request_cancels_superseded_email(client):
@@ -181,7 +208,8 @@ def test_new_recovery_request_waits_for_inflight_email_dispatch(
     assert not worker.is_alive()
     assert not new_request.is_alive()
     assert thread_errors == []
-    assert worker_results == [True]
+    assert len(worker_results) == 1
+    assert worker_results[0].outcome == "sent"
     assert request_results[0].status_code == 200
     assert sent == [
         (email, token, f"password-reset-outbox/{primeira['id']}")
@@ -299,6 +327,16 @@ def test_expired_recovery_email_fails_without_sending_or_reprocessing(
                 """,
                 (row["recuperacao_token_id"],),
             )
+            cursor.execute(
+                """
+                UPDATE password_reset_email_outbox
+                SET status = 'pending',
+                    tentativas = 5,
+                    ultimo_erro = 'gmail_server_error'
+                WHERE id = ?
+                """,
+                (row["id"],),
+            )
             connection.commit()
         finally:
             cursor.close()
@@ -314,8 +352,10 @@ def test_expired_recovery_email_fails_without_sending_or_reprocessing(
     expirado = _outbox_row()
     assert expirado["status"] == "failed"
     assert expirado["token_cifrado"] is None
+    assert expirado["ultimo_erro"] == "gmail_server_error"
     assert EmailOutboxModel.reprocessar_falhos(row["id"]) == 0
-    assert "token expirou antes do envio" in caplog.text
+    assert '"category": "recovery_token_expired_before_send"' in caplog.text
+    assert '"prior_failure_recorded": true' in caplog.text
 
 
 def test_smtp_failure_backoff_health_alert_and_manual_reprocessing(
@@ -371,7 +411,7 @@ def test_smtp_failure_backoff_health_alert_and_manual_reprocessing(
     )
     assert resultado == 1
     assert json.loads(capsys.readouterr().out)["queue"]["failed"] == 1
-    assert "falhou permanentemente" in caplog.text
+    assert '"state": "failed"' in caplog.text
 
     assert EmailOutboxModel.reprocessar_falhos(row["id"]) == 1
     monkeypatch.setattr(

@@ -6,7 +6,10 @@ from email import message_from_string
 
 import services.email_service as email_service
 from services.email_service import EmailService
-from services.gmail_email_provider import PermanentEmailError
+from services.gmail_email_provider import (
+    PermanentEmailError,
+    RetryableEmailError,
+)
 
 _enviar_email = EmailService._enviar_email
 
@@ -31,6 +34,43 @@ def test_smtp_is_not_opened_when_credentials_are_missing(monkeypatch):
     assert _enviar_email(
         "pessoa@example.com", "Assunto", "Corpo"
     ) is False
+
+
+def test_gmail_retryable_failure_reaches_outbox_but_not_direct_callers(
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        "services.email_service.Config.EMAIL_PROVIDER",
+        "gmail",
+    )
+
+    def fail_temporarily(*_args, **_kwargs):
+        raise RetryableEmailError(
+            "gmail_server_error",
+            http_status=503,
+        )
+
+    monkeypatch.setattr(
+        "services.email_service.GmailEmailProvider.enviar",
+        fail_temporarily,
+    )
+
+    assert _enviar_email(
+        "pessoa@example.com",
+        "Assunto",
+        "Corpo",
+    ) is False
+
+    with pytest.raises(RetryableEmailError) as error:
+        _enviar_email(
+            "pessoa@example.com",
+            "Assunto",
+            "Corpo",
+            idempotency_key="password-reset-outbox/42",
+        )
+
+    assert error.value.category == "gmail_server_error"
+    assert error.value.http_status == 503
 
 
 def test_smtp_submission_uses_starttls_and_sends_multipart_message(monkeypatch):

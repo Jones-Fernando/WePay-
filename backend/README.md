@@ -150,6 +150,14 @@ uma chave de idempotência por item; a Gmail API não oferece garantia
 equivalente. Uma queda ou timeout depois de o Gmail aceitar a mensagem pode
 resultar em reenvio, embora as tentativas de recuperação usem o mesmo link de
 uso único.
+O worker registra eventos JSON sem endereços, tokens ou conteúdo do e-mail.
+O modo `--once` sinaliza falhas operacionais com código diferente de zero.
+Resultados individuais registrados, inclusive retentativas e expirações,
+aparecem nos eventos e contadores do lote. Consulte os logs da execução
+do Cron na Railway. Após confirmação do provedor, o worker tenta novamente
+apenas a gravação no banco. Se ela continuar falhando, tenta isolar o item
+sem permitir reenvio manual. Se o processo cair ou o banco permanecer
+indisponível antes desse isolamento, ainda pode ocorrer reenvio.
 O link expira em 30 minutos e só pode ser usado uma vez. Solicitações adicionais
 não invalidam links já enviados; ao redefinir a senha, todos os outros tokens
 ativos são invalidados. As solicitações de recuperação também têm limites por
@@ -348,12 +356,18 @@ demanda, em vez de manter um processo contínuo. Configure a API com
 `waitress-serve --host=0.0.0.0 --port=$PORT wsgi:app`. No serviço do worker,
 use o comando `python -m services.email_outbox_worker --once` e o agendamento
 `*/5 * * * *`; a Railway exige pelo menos cinco minutos entre execuções.
-`--once` processa no máximo um e-mail por execução. A plataforma ignora a
+A plataforma ignora a
 próxima execução se a anterior ainda estiver ativa, e a reserva transacional
 do banco impede que dois workers reivindiquem o mesmo item ao mesmo tempo.
 Essa configuração economiza recursos em baixo volume, com atraso potencial de
 até cinco minutos ou mais devido à precisão não garantida do cron. Para filas
 frequentes, use um worker contínuo em um plano adequado.
+O mesmo comando processa até dez itens elegíveis por execução e deixa de
+iniciar novos itens após 120 segundos. Esse orçamento não interrompe uma
+operação em andamento. Monitore a idade da fila em relação aos 30 minutos
+de validade do link. Os horários da fila são gravados em UTC. Antes de
+publicar, confira se as sessões antigas já usavam UTC. Valores históricos
+em DATETIME gravados em outro fuso exigem avaliação antes da troca.
 
 Configure o serviço da API e o Cron com `APP_ENV=production`, acesso ao mesmo
 banco e o mesmo `EMAIL_OUTBOX_ENCRYPTION_KEY`. Na Railway Free, selecione
