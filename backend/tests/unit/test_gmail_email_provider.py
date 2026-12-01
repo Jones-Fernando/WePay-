@@ -10,6 +10,8 @@ from services import gmail_email_provider
 from services.email_service import EmailService
 from services.gmail_email_provider import GmailEmailProvider, PermanentEmailError
 
+_enviar_email = EmailService._enviar_email
+
 
 class FakeCredentials:
     issued_tokens = ["fake-access-token", "fake-refreshed-access-token"]
@@ -101,7 +103,7 @@ def test_gmail_provider_sends_mime_message_with_oauth_access_token(monkeypatch):
 
     monkeypatch.setattr(gmail_email_provider.httpx, "post", fake_post)
 
-    assert EmailService._enviar_email(
+    assert _enviar_email(
         "recipient@example.com",
         "Assunto",
         "Corpo em texto",
