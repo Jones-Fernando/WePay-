@@ -780,8 +780,9 @@ describe("API disabled", () => {
         API_BASE_URL: "",
         API_ENABLED: false,
       }));
-      const isolatedApi = require("@/services/api") as
-        typeof import("@/services/api");
+      const isolatedApi = jest.requireActual<typeof import("@/services/api")>(
+        "@/services/api",
+      );
       disabledRequest = isolatedApi.request("/categorias");
     });
 

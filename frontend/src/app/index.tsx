@@ -10,7 +10,7 @@ import type { PaletaSemantica } from "@/constants/Cores";
  * novamente sem descartar as credenciais locais.
  */
 
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { Redirect } from "expo-router";
 import { useUsuario } from "@/contexts/UsuarioContext";
 
@@ -22,6 +22,7 @@ export default function Index() {
   if (carregando) {
     return (
       <View
+        role={Platform.OS === "web" ? "main" : undefined}
         style={{
           flex: 1,
           alignItems: "center",
@@ -29,7 +30,10 @@ export default function Index() {
           backgroundColor: Cores.fundo,
         }}
       >
-        <ActivityIndicator color={Cores.principal} />
+        <ActivityIndicator
+          accessibilityLabel="Carregando WePay"
+          color={Cores.principal}
+        />
       </View>
     );
   }

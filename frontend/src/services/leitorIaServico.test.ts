@@ -218,9 +218,11 @@ describe("lerReciboComIa", () => {
         API_BASE_URL: "",
         API_ENABLED: false,
       }));
-      const { lerReciboComIa: lerReciboComIaSemApi } = require(
+      const { lerReciboComIa: lerReciboComIaSemApi } = jest.requireActual<
+        typeof import("@/services/leitorIaServico")
+      >(
         "@/services/leitorIaServico",
-      ) as typeof import("@/services/leitorIaServico");
+      );
       request = lerReciboComIaSemApi({ uri: "file:///receipt.jpg" });
     });
     jest.dontMock("@/services/apiConfig");

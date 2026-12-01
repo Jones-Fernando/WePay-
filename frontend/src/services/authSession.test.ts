@@ -55,8 +55,9 @@ describe("authSession", () => {
         API_BASE_URL: "",
         API_ENABLED: false,
       }));
-      const isolatedAuthSession = require("@/services/authSession") as
-        typeof import("@/services/authSession");
+      const isolatedAuthSession = jest.requireActual<
+        typeof import("@/services/authSession")
+      >("@/services/authSession");
       disabledRefresh = isolatedAuthSession.refreshAccessToken();
     });
     jest.dontMock("@/services/apiConfig");

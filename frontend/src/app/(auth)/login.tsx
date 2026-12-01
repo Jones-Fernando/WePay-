@@ -98,6 +98,7 @@ export default function Index() {
   return (
     <SafeAreaView style={styles.container}>
       <KeyboardAvoidingView
+        role={Platform.OS === "web" ? "main" : undefined}
         style={styles.keyboard}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
@@ -112,7 +113,7 @@ export default function Index() {
           </View>
 
           {/* Título */}
-          <Text style={styles.title}>Bem-vindo ao WePay</Text>
+          <Text accessibilityRole="header" style={styles.title}>Bem-vindo ao WePay</Text>
 
           <Text style={styles.subtitle}>
             Faça login e continue organizando suas despesas pessoais e as
@@ -128,7 +129,8 @@ export default function Index() {
                 campoFocado === "email" && styles.focusedField,
               ]}
               placeholder="E-mail"
-              placeholderTextColor={Cores.textoSuave}
+              placeholderTextColor={Cores.textoSecundarioProfundo}
+              accessibilityLabel="E-mail"
               value={email}
               onChangeText={setEmail}
               onFocus={() => setCampoFocado("email")}
@@ -153,7 +155,8 @@ export default function Index() {
               <TextInput
                 style={styles.passwordInput}
                 placeholder="Senha"
-                placeholderTextColor={Cores.textoSuave}
+                placeholderTextColor={Cores.textoSecundarioProfundo}
+                accessibilityLabel="Senha"
                 value={senha}
                 onChangeText={setSenha}
                 onFocus={() => setCampoFocado("senha")}
@@ -163,13 +166,14 @@ export default function Index() {
                 secureTextEntry={!mostrarSenha}
                 autoCapitalize="none"
                 autoCorrect={false}
-                autoComplete="password"
+                autoComplete={Platform.OS === "web" ? "current-password" : "password"}
                 textContentType="password"
                 returnKeyType="done"
                 onSubmitEditing={entrar}
               />
 
               <TouchableOpacity
+                accessibilityRole="button"
                 onPress={() => setMostrarSenha((valor) => !valor)}
                 activeOpacity={0.7}
                 onFocus={() => setCampoFocado("senha")}
@@ -185,6 +189,7 @@ export default function Index() {
 
             {/* Esqueci minha senha */}
             <TouchableOpacity
+              accessibilityRole="button"
               style={styles.forgotContainer}
               onPress={esqueciSenha}
               activeOpacity={0.7}
@@ -196,13 +201,16 @@ export default function Index() {
 
             {/* Entrar */}
             <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel="Entrar"
+              accessibilityState={{ busy: carregando }}
               style={styles.primaryButton}
               onPress={entrar}
               activeOpacity={0.8}
               disabled={carregando}
             >
               {carregando ? (
-                <ActivityIndicator color={Cores.texto} />
+                <ActivityIndicator accessibilityLabel="Entrando" color={Cores.textoSobrePrincipal} />
               ) : (
                 <Text style={styles.primaryButtonText}>Entrar</Text>
               )}
@@ -225,6 +233,7 @@ export default function Index() {
             </Text>
 
             <TouchableOpacity
+              accessibilityRole="button"
               onPress={criarConta}
               activeOpacity={0.7}
             >
@@ -287,7 +296,7 @@ const createStyles = (Cores: PaletaSemantica) => StyleSheet.create({
   },
 
   subtitle: {
-    color: Cores.textoSuave,
+    color: Cores.textoSecundarioProfundo,
     fontSize: 14,
     marginTop: 7,
     textAlign: "center",
@@ -343,7 +352,7 @@ const createStyles = (Cores: PaletaSemantica) => StyleSheet.create({
   },
 
   showPassword: {
-    color: Cores.textoPositivo,
+    color: Cores.textoPositivoSuave,
     fontSize: 11,
     fontWeight: "600",
   },
@@ -355,7 +364,7 @@ const createStyles = (Cores: PaletaSemantica) => StyleSheet.create({
   },
 
   forgot: {
-    color: Cores.textoPositivo,
+    color: Cores.textoPositivoSuave,
     fontSize: 12,
     fontWeight: "600",
   },
@@ -391,7 +400,7 @@ const createStyles = (Cores: PaletaSemantica) => StyleSheet.create({
   },
 
   or: {
-    color: Cores.textoSuave,
+    color: Cores.textoSecundarioProfundo,
     fontSize: 12,
     marginHorizontal: 10,
   },
@@ -404,7 +413,7 @@ const createStyles = (Cores: PaletaSemantica) => StyleSheet.create({
   },
 
   registerText: {
-    color: Cores.textoSuave,
+    color: Cores.textoSecundarioProfundo,
     fontSize: 13,
   },
 

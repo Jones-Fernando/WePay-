@@ -12,6 +12,7 @@ export default function RootHtml({ children }: PropsWithChildren) {
     <html {...htmlAttributes} lang="pt-BR">
       <head>
         <meta charSet="utf-8" />
+        <title>WePay</title>
         <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
         <meta
           name="viewport"
