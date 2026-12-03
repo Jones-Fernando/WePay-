@@ -39,6 +39,17 @@ def test_normalizar_recibo_preserva_categoria_compartilhada():
     assert recibo["categoria_sugerida"] == "Assinatura"
 
 
+def test_normalizar_recibo_preserva_descricao_preenchida():
+    recibo = normalizar_recibo(
+        {
+            "estabelecimento": "Mercado Central",
+            "descricao": "  Compra de alimentos  ",
+        }
+    )
+
+    assert recibo["descricao"] == "Compra de alimentos"
+
+
 def test_normalizar_recibo_rejeita_tipo_de_categoria_invalido():
     with pytest.raises(ValueError, match="pessoal ou grupo"):
         normalizar_recibo({}, tipo_categoria="conta")
@@ -57,6 +68,7 @@ def test_normalizar_recibo_converte_valores_validos():
 
     assert resultado == {
         "estabelecimento": "Mercado Central",
+        "descricao": None,
         "data": "2026-11-08",
         "valor_total": 1234.56,
         "moeda": "BRL",
@@ -77,6 +89,7 @@ def test_normalizar_recibo_descarta_valores_invalidos(valor):
 
     assert resultado == {
         "estabelecimento": None,
+        "descricao": None,
         "data": None,
         "valor_total": None,
         "moeda": "BRL",
@@ -131,13 +144,15 @@ def test_ler_recibo_envia_imagem_e_normaliza_resposta(monkeypatch):
 
     assert resultado == {
         "estabelecimento": "Padaria",
+        "descricao": None,
         "data": "2026-11-08",
         "valor_total": 18.5,
         "moeda": "BRL",
         "categoria_sugerida": "Alimentação",
     }
     assert chamadas[0]["api_key"] == "test-key"
-    assert chamadas[0]["http_options"].timeout == 25000
+    assert chamadas[0]["http_options"].timeout == 12_000
+    assert chamadas[0]["http_options"].retry_options.attempts == 1
     requisicao = chamadas[1]
     assert requisicao["model"] == "test-model"
     assert requisicao["contents"][0].inline_data.data == b"image-bytes"
@@ -145,6 +160,7 @@ def test_ler_recibo_envia_imagem_e_normaliza_resposta(monkeypatch):
     assert "Mercado" in requisicao["contents"][1]
     assert "Pets" not in requisicao["contents"][1]
     assert requisicao["config"].response_mime_type == "application/json"
+    assert requisicao["config"].response_schema["type"] == "object"
     assert requisicao["config"].temperature == 0
 
 
@@ -247,6 +263,33 @@ def test_ler_recibo_reports_temporary_provider_unavailability(monkeypatch, code)
         match="temporariamente ocupado",
     ):
         ler_recibo(b"image-bytes", "image/jpeg")
+
+
+def test_ler_recibo_diferencia_cota_diaria_e_nao_tenta_fallback(monkeypatch):
+    modelos_tentados = []
+
+    class DailyQuotaError(Exception):
+        code = 429
+
+    class FakeModels:
+        def generate_content(self, *, model, **_kwargs):
+            modelos_tentados.append(model)
+            raise DailyQuotaError("GenerateRequestsPerDay daily quota exceeded")
+
+    class FakeClient:
+        def __init__(self, **_kwargs):
+            self.models = FakeModels()
+
+    monkeypatch.setattr(Config, "GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(Config, "GEMINI_MODEL", "primary-model")
+    monkeypatch.setattr(Config, "GEMINI_FALLBACK_MODEL", "fallback-model")
+    monkeypatch.setattr("services.gemini_service.genai.Client", FakeClient)
+
+    from services.gemini_service import GeminiDailyQuotaError
+
+    with pytest.raises(GeminiDailyQuotaError, match="cota diária"):
+        ler_recibo(b"image-bytes", "image/jpeg")
+    assert modelos_tentados == ["primary-model"]
 
 
 def test_ler_recibo_usa_modelo_de_contingencia_quando_modelo_principal_esta_ocupado(

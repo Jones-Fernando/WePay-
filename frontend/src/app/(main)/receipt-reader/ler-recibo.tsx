@@ -76,7 +76,7 @@ export default function LerRecibo() {
       router.push({
         pathname: "/(main)/receipt-reader/confirmar-recibo",
         params: {
-          descricao: dados.estabelecimento ?? "",
+          descricao: dados.descricao ?? dados.estabelecimento ?? "",
           valor: dados.valor_total?.toFixed(2).replace(".", ",") ?? "",
           data: dados.data ?? "",
           categoria: dados.categoria_sugerida ?? "Outros",

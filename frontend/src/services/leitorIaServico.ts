@@ -13,6 +13,7 @@ import {
 
 export type DadosRecibo = {
   estabelecimento?: string | null;
+  descricao?: string | null;
   data?: string | null;
   valor_total?: number | null;
   moeda?: string | null;

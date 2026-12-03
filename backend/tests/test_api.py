@@ -3062,6 +3062,7 @@ def test_receipt_reader_normalizes_ai_response(client, monkeypatch):
     dados = resposta.get_json()["data"]
     assert dados == {
         "estabelecimento": "Mercado Central",
+        "descricao": None,
         "data": "2026-10-25",
         "valor_total": 1234.56,
         "moeda": "BRL",
@@ -3098,6 +3099,36 @@ def test_receipt_reader_uses_group_category_catalog(client, monkeypatch):
 
     assert resposta.status_code == 200
     assert resposta.get_json()["data"]["categoria_sugerida"] == "Mercado"
+
+
+def test_receipt_reader_reports_daily_gemini_quota(client, monkeypatch):
+    from services.gemini_service import GeminiDailyQuotaError
+
+    email = "receipt-quota-test@example.com"
+    cadastrar_usuario(client, "Receipt Quota Test", email)
+    token = client.post(
+        "/api/auth/login", json={"email": email, "senha": "SenhaSegura123!"}
+    ).get_json()["data"]["token"]
+
+    def quota_exceeded(*_args):
+        raise GeminiDailyQuotaError("A cota diária do leitor de recibos foi atingida.")
+
+    monkeypatch.setattr("routes.recibo_routes.ler_recibo", quota_exceeded)
+    resposta = client.post(
+        "/api/recibos/ler",
+        data={
+            "imagem": (
+                BytesIO(b"\xff\xd8\xffconteudo-de-teste"),
+                "recibo.jpg",
+                "image/jpeg",
+            )
+        },
+        headers={"Authorization": f"Bearer {token}"},
+        content_type="multipart/form-data",
+    )
+
+    assert resposta.status_code == 429
+    assert "cota diária" in resposta.get_json()["message"]
 
 
 def test_receipt_rate_limit_is_per_authenticated_user(client, monkeypatch):

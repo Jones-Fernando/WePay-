@@ -14,6 +14,7 @@ from models.gemini_usage_model import GeminiUsageModel
 
 _LOGGER = logging.getLogger(__name__)
 ERROS_TEMPORARIOS_GEMINI = {429, 503, 504}
+GEMINI_TIMEOUT_MS = 12_000
 CATEGORIAS_POR_TIPO = {
     tipo: tuple(
         dict.fromkeys(
@@ -32,6 +33,18 @@ class GeminiReceiptError(Exception):
 
 class GeminiUnavailableError(GeminiReceiptError):
     """A integração externa não está configurada ou disponível."""
+
+
+class GeminiDailyQuotaError(GeminiReceiptError):
+    """A cota diária do provedor foi esgotada."""
+
+
+def _cota_diaria_esgotada(erro: Exception) -> bool:
+    if getattr(erro, "code", None) != 429:
+        return False
+    mensagem = str(erro).lower()
+    marcadores = ("per day", "daily", "requestsperday", "requests_per_day")
+    return any(marcador in mensagem for marcador in marcadores)
 
 
 def _mensagem_erro_provedor(erro: Exception, api_key: str) -> str:
@@ -56,6 +69,7 @@ def normalizar_recibo(dados: dict, tipo_categoria: str = "pessoal") -> dict:
         raise ValueError("tipo_categoria deve ser pessoal ou grupo.")
 
     estabelecimento = dados.get("estabelecimento")
+    descricao = dados.get("descricao")
     categoria = dados.get("categoria_sugerida")
     data = dados.get("data")
     valor = dados.get("valor_total")
@@ -79,6 +93,7 @@ def normalizar_recibo(dados: dict, tipo_categoria: str = "pessoal") -> dict:
         data = None
     return {
         "estabelecimento": estabelecimento.strip() if isinstance(estabelecimento, str) and estabelecimento.strip() else None,
+        "descricao": descricao.strip() if isinstance(descricao, str) and descricao.strip() else None,
         "data": data,
         "valor_total": valor,
         "moeda": "BRL",
@@ -131,6 +146,7 @@ def ler_recibo(
     Responda exclusivamente em JSON válido, com esta estrutura:
     {{
       "estabelecimento": "nome ou null",
+      "descricao": "descrição curta da compra ou null",
       "data": "AAAA-MM-DD ou null",
       "valor_total": 0.00,
       "moeda": "BRL",
@@ -157,7 +173,10 @@ def ler_recibo(
     try:
         client = genai.Client(
             api_key=api_key,
-            http_options=types.HttpOptions(timeout=25000),
+            http_options=types.HttpOptions(
+                timeout=GEMINI_TIMEOUT_MS,
+                retry_options=types.HttpRetryOptions(attempts=1),
+            ),
         )
 
         modelos = dict.fromkeys((model, fallback_model))
@@ -174,12 +193,29 @@ def ler_recibo(
                     ],
                     config=types.GenerateContentConfig(
                         response_mime_type="application/json",
+                        response_schema={
+                            "type": "object",
+                            "properties": {
+                                "estabelecimento": {"type": "string", "nullable": True},
+                                "descricao": {"type": "string", "nullable": True},
+                                "data": {"type": "string", "nullable": True},
+                                "valor_total": {"type": "number", "nullable": True},
+                                "moeda": {"type": "string", "nullable": True},
+                                "categoria_sugerida": {"type": "string", "nullable": True},
+                            },
+                            "required": ["estabelecimento", "descricao", "data", "valor_total", "moeda", "categoria_sugerida"],
+                        },
                         temperature=0,
                     ),
                 )
                 modelo_usado = modelo_tentativa
                 break
             except Exception as erro:
+                if _cota_diaria_esgotada(erro):
+                    raise GeminiDailyQuotaError(
+                        "A cota diária do leitor de recibos foi atingida. "
+                        "Tente novamente após a renovação da cota."
+                    ) from erro
                 codigo_provedor = getattr(erro, "code", None)
                 detalhes_erro = {
                     "model": modelo_tentativa,

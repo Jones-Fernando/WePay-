@@ -665,16 +665,18 @@ Esses dados medem volume, não custo financeiro real; para alertas monetários,
 configure também orçamentos e alertas de faturamento no Google Cloud.
 Configure `GEMINI_API_KEY` como segredo no ambiente de execução, além de
 `GEMINI_MODEL` para o modelo principal e `GEMINI_FALLBACK_MODEL` para a
-contingência. Na verificação de 29/11/2026, a documentação oficial lista
-`gemini-3.8-flash` e `gemini-3.6-flash` como modelos estáveis com entrada de
-imagem ([modelos Gemini](https://ai.google.dev/gemini-api/docs/models)).
+contingência. Na verificação de 01/12/2026, a documentação oficial lista
+`gemini-3.5-flash-lite` e `gemini-3.6-flash` como modelos estáveis com entrada
+de imagem ([modelos Gemini](https://ai.google.dev/gemini-api/docs/models)).
 Confirme novamente os modelos e a disponibilidade para sua chave antes de
-alterar esses valores. Em caso de HTTP 429, 503, 504 ou
-timeout de rede, o backend tenta uma vez o modelo de contingência, que deve ser
-diferente e estar disponível para a chave configurada; cada tentativa tem
-timeout de 25 segundos para respeitar o limite de espera do app. Os valores de exemplo usam
-`gemini-3.8-flash` e `gemini-3.6-flash`. Os logs registram código e mensagem
-resumida do provedor, sem registrar a chave nem o conteúdo da imagem.
+alterar esses valores. Em caso de HTTP 429, 503, 504 ou timeout de rede, o
+backend tenta uma vez o modelo de contingência, que deve ser diferente e estar
+disponível para a chave configurada. O SDK não repete internamente as chamadas:
+cada modelo tem timeout de 12 segundos, portanto o tempo máximo combinado das
+duas tentativas Gemini é 24 segundos, deixando margem dentro do timeout de 60
+segundos do app para upload, serialização e proxy.
+Os logs registram código e mensagem resumida do provedor, sem registrar a chave
+nem o conteúdo da imagem.
 
 ## Notificações push
 
