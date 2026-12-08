@@ -600,7 +600,9 @@ class AuthController:
                 if not usuario:
                     return ResponseUtils.erro("Usuario nao encontrado.", status=404)
                 if not check_password(senha_atual, usuario["senha"]):
-                    return ResponseUtils.erro("Senha atual invalida.", status=401)
+                    return ResponseUtils.erro(
+                        "Senha incorreta. Tente novamente.", status=400
+                    )
 
                 cursor.execute(
                     """

@@ -10,9 +10,13 @@ import { useAppTheme } from '@/hooks/useAppTheme';
 
 interface BotaoFlutuanteProps {
   onPress: () => void;
+  accessibilityLabel?: string;
 }
 
-export const BotaoFlutuante: React.FC<BotaoFlutuanteProps> = ({ onPress }) => {
+export const BotaoFlutuante: React.FC<BotaoFlutuanteProps> = ({
+  onPress,
+  accessibilityLabel = "Adicionar",
+}) => {
   const cores = useAppTheme();
   const estilos = criarEstilos(cores);
   return (
@@ -20,6 +24,8 @@ export const BotaoFlutuante: React.FC<BotaoFlutuanteProps> = ({ onPress }) => {
       style={estilos.botao} 
       onPress={onPress} 
       activeOpacity={0.85}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
     >
       <Text style={estilos.icone}>+</Text>
     </TouchableOpacity>
@@ -29,12 +35,13 @@ export const BotaoFlutuante: React.FC<BotaoFlutuanteProps> = ({ onPress }) => {
 const criarEstilos = (cores: ReturnType<typeof useAppTheme>) => StyleSheet.create({
   botao: {
     position: 'absolute',
-    bottom: 24,
+    bottom: 20,
     right: 20,
-    width: 58,
-    height: 58,
-    borderRadius: 29,
-    backgroundColor: cores.tinta,
+    zIndex: 10,
+    width: 54,
+    height: 54,
+    borderRadius: 18,
+    backgroundColor: cores.principal,
     justifyContent: 'center',
     alignItems: 'center',
     // Sombra destacada
@@ -45,9 +52,7 @@ const criarEstilos = (cores: ReturnType<typeof useAppTheme>) => StyleSheet.creat
     elevation: 6,
   },
   icone: {
-    fontSize: 32,
-    color: cores.destaque,
-    fontWeight: '300',
-    marginTop: -2,
+    fontSize: 28,
+    color: cores.textoSobrePrincipal,
   },
 });

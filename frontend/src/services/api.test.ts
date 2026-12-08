@@ -81,6 +81,7 @@ describe("authApi.logout", () => {
 
 describe("authApi.excluirConta", () => {
   beforeEach(() => {
+    jest.clearAllMocks();
     mockGetAccessToken.mockResolvedValue("access-token");
     jest.spyOn(globalThis, "fetch").mockResolvedValue({
       status: 200,
@@ -105,6 +106,23 @@ describe("authApi.excluirConta", () => {
     expect(JSON.parse(String(options?.body))).toEqual({
       senha_atual: "SenhaAtual123!",
     });
+  });
+
+  it("does not refresh or expire the session for an incorrect account password", async () => {
+    jest.mocked(globalThis.fetch).mockResolvedValue({
+      status: 400,
+      ok: false,
+      text: async () => JSON.stringify({
+        message: "Senha incorreta. Tente novamente.",
+      }),
+    } as Response);
+
+    await expect(authApi.excluirConta("senha-incorreta")).rejects.toMatchObject({
+      message: "Senha incorreta. Tente novamente.",
+      status: 400,
+    });
+    expect(mockRefreshAccessToken).not.toHaveBeenCalled();
+    expect(mockExpireSession).not.toHaveBeenCalled();
   });
 });
 

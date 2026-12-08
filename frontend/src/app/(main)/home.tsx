@@ -14,6 +14,7 @@ import {
 } from "react-native";
 import { Redirect, router, useFocusEffect } from "expo-router";
 import { IconeCategoria } from "@/components/IconeCategoria";
+import { BotaoFlutuante } from "@/components/BotaoFlutuante";
 import {
   dashboardApi,
   despesasPessoaisApi,
@@ -620,7 +621,10 @@ export default function Home() {
         </View>
       </Modal>
 
-      <TouchableOpacity style={styles.fab} onPress={() => router.push(abaSelecionada === "pessoal" ? "/(main)/personal/despesas-pessoais" : "/(main)/group")}><Text style={styles.fabText}>+</Text></TouchableOpacity>
+      <BotaoFlutuante
+        accessibilityLabel="Adicionar despesa"
+        onPress={() => router.push(abaSelecionada === "pessoal" ? "/(main)/personal/despesas-pessoais" : "/(main)/group")}
+      />
     </SafeAreaView>
   );
 }
@@ -632,7 +636,7 @@ const createStyles = (Cores: PaletaSemantica) => StyleSheet.create({
   balanceIndicators: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 14 },
   positivePill: { backgroundColor: Cores.superficiePositiva, color: Cores.textoPositivo, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 16, fontSize: 11, fontWeight: "700" },
   negativePill: { backgroundColor: Cores.superficieNegativa, color: Cores.textoNegativo, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 16, fontSize: 11, fontWeight: "700" },
-  segmentContainer: { marginTop: 16, flexDirection: "row", backgroundColor: Cores.superficieMintSuave, borderRadius: 12, padding: 3 }, segment: { flex: 1, paddingVertical: 10, alignItems: "center", borderRadius: 9 }, segmentActive: { backgroundColor: Cores.superficieMarca }, segmentText: { color: Cores.textoSuave, fontWeight: "600" }, segmentTextActive: { color: Cores.textoSobreMarca }, content: { marginTop: 22 }, titleRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 10 }, sectionTitle: { color: Cores.texto, fontWeight: "700", fontSize: 16 }, count: { color: Cores.textoSuave, fontWeight: "700" }, card: { minHeight: 68, borderWidth: 1, borderColor: Cores.borda, backgroundColor: Cores.cartaoFundo, borderRadius: 14, padding: 12, flexDirection: "row", alignItems: "center", marginBottom: 10 }, groupAvatar: { width: 42, height: 42, borderRadius: 13, alignItems: "center", justifyContent: "center" }, personalAvatar: { width: 42, height: 42, backgroundColor: "transparent", alignItems: "center", justifyContent: "center" }, categoryEmoji: { fontSize: 23, lineHeight: 28, textAlign: "center" }, groupAvatarText: { color: Cores.textoSobrePrincipal, fontWeight: "800" }, cardInfo: { flex: 1, marginLeft: 10 }, cardTitle: { color: Cores.texto, fontWeight: "700" }, cardMeta: { color: Cores.textoSuave, fontSize: 11, marginTop: 3 }, value: { color: Cores.texto, fontWeight: "700", fontSize: 12 }, arrow: { color: Cores.textoSuave, fontSize: 25 }, empty: { color: Cores.textoSuave, textAlign: "center", paddingVertical: 28 }, link: { color: Cores.textoPositivo, fontWeight: "700", textAlign: "center", padding: 12 }, fab: { position: "absolute", right: 20, bottom: 20, width: 54, height: 54, borderRadius: 18, backgroundColor: Cores.principal, alignItems: "center", justifyContent: "center", elevation: 6 }, fabText: { color: Cores.textoSobrePrincipal, fontSize: 28 },
+  segmentContainer: { marginTop: 16, flexDirection: "row", backgroundColor: Cores.superficieMintSuave, borderRadius: 12, padding: 3 }, segment: { flex: 1, paddingVertical: 10, alignItems: "center", borderRadius: 9 }, segmentActive: { backgroundColor: Cores.superficieMarca }, segmentText: { color: Cores.textoSuave, fontWeight: "600" }, segmentTextActive: { color: Cores.textoSobreMarca }, content: { marginTop: 22 }, titleRow: { flexDirection: "row", justifyContent: "space-between", marginBottom: 10 }, sectionTitle: { color: Cores.texto, fontWeight: "700", fontSize: 16 }, count: { color: Cores.textoSuave, fontWeight: "700" }, card: { minHeight: 68, borderWidth: 1, borderColor: Cores.borda, backgroundColor: Cores.cartaoFundo, borderRadius: 14, padding: 12, flexDirection: "row", alignItems: "center", marginBottom: 10 }, groupAvatar: { width: 42, height: 42, borderRadius: 13, alignItems: "center", justifyContent: "center" }, personalAvatar: { width: 42, height: 42, backgroundColor: "transparent", alignItems: "center", justifyContent: "center" }, categoryEmoji: { fontSize: 23, lineHeight: 28, textAlign: "center" }, groupAvatarText: { color: Cores.textoSobrePrincipal, fontWeight: "800" }, cardInfo: { flex: 1, marginLeft: 10 }, cardTitle: { color: Cores.texto, fontWeight: "700" }, cardMeta: { color: Cores.textoSuave, fontSize: 11, marginTop: 3 }, value: { color: Cores.texto, fontWeight: "700", fontSize: 12 }, arrow: { color: Cores.textoSuave, fontSize: 25 }, empty: { color: Cores.textoSuave, textAlign: "center", paddingVertical: 28 }, link: { color: Cores.textoPositivo, fontWeight: "700", textAlign: "center", padding: 12 },
   loadError: { alignItems: "center", paddingHorizontal: 24, paddingVertical: 36 },
   errorMessage: { color: Cores.textoSuave, textAlign: "center", marginTop: 8 },
   retryButton: { marginTop: 16, paddingHorizontal: 18, paddingVertical: 12, borderRadius: 12, backgroundColor: Cores.superficieVerdeSelecionada },
