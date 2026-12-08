@@ -80,7 +80,7 @@ function isCrudRoute(path: string): boolean {
     ROTAS_CRUD.some(
       (route) => pathname === route || pathname.startsWith(`${route}/`),
     )
-    || ["/auth/register", "/auth/me", "/auth/atualizar", "/auth/delete"]
+    || ["/auth/register", "/auth/me", "/auth/atualizar"]
       .includes(pathname)
   );
 }

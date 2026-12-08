@@ -19,6 +19,7 @@ import { Alert } from "@/services/feedback";
 import { ICONES_CATEGORIA } from "@/constants/financeCategories";
 import { IconeCategoria } from "@/components/IconeCategoria";
 import { useFieldFocus } from "@/hooks/useFieldFocus";
+import { BotaoFlutuante } from "@/components/BotaoFlutuante";
 
 type TipoCategoria = Categoria["tipo"];
 
@@ -194,14 +195,7 @@ export default function CategoriasScreen() {
           <Text style={styles.backText}>‹</Text>
         </TouchableOpacity>
         <Text style={styles.title}>Categorias</Text>
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Adicionar categoria"
-          style={styles.addButton}
-          onPress={() => abrirModal()}
-        >
-          <Text style={styles.addText}>+</Text>
-        </TouchableOpacity>
+        <View style={styles.headerSpace} />
       </View>
 
       <Text style={styles.description}>
@@ -240,6 +234,11 @@ export default function CategoriasScreen() {
             .map(renderCategoria)}
         </ScrollView>
       )}
+
+      <BotaoFlutuante
+        accessibilityLabel="Adicionar categoria"
+        onPress={() => abrirModal()}
+      />
 
       <Modal
         visible={modalVisivel}
@@ -359,19 +358,11 @@ const createStyles = (Cores: PaletaSemantica) => StyleSheet.create({
     borderWidth: 1,
     borderColor: Cores.borda,
   },
+  headerSpace: { width: 40, height: 40 },
   backText: { color: Cores.texto, fontSize: 30, lineHeight: 34 },
   title: { color: Cores.texto, fontSize: 18, fontWeight: "700" },
-  addButton: {
-    width: 40,
-    height: 40,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: 12,
-    backgroundColor: Cores.principal,
-  },
-  addText: { color: Cores.textoSobrePrincipal, fontSize: 28, lineHeight: 32 },
   description: { paddingHorizontal: 18, paddingBottom: 8, color: Cores.textoSuave, fontSize: 12 },
-  list: { padding: 18, paddingTop: 8, paddingBottom: 30 },
+  list: { padding: 18, paddingTop: 8, paddingBottom: 90 },
   sectionTitle: {
     color: Cores.texto,
     fontSize: 14,

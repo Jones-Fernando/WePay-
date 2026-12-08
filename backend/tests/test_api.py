@@ -2373,7 +2373,8 @@ def test_account_deletion_requires_the_current_password(client):
         headers={"Authorization": f"Bearer {token}"},
     )
 
-    assert resposta.status_code == 401
+    assert resposta.status_code == 400
+    assert resposta.get_json()["message"] == "Senha incorreta. Tente novamente."
     assert client.get(
         "/api/auth/me", headers={"Authorization": f"Bearer {token}"}
     ).status_code == 200
